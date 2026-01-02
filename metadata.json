@@ -1,0 +1,7 @@
+{
+  "name": "NeuroPath",
+  "description": "A neuro-inclusive learning platform with adaptive AI support.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
