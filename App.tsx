@@ -4,6 +4,7 @@ import { Signup } from './pages/Signup';
 import { Welcome } from './pages/Welcome';
 import { Quiz } from './pages/Quiz';
 import { Results } from './pages/Results';
+import { Dashboard } from './pages/Dashboard';
 import { useStore } from './store';
 
 const App: React.FC = () => {
@@ -20,6 +21,8 @@ const App: React.FC = () => {
       return <Quiz />;
     case 'results':
       return <Results />;
+    case 'dashboard':
+      return <Dashboard />;
     default:
       return <Login />;
   }

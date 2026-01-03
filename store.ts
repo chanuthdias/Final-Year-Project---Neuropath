@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results';
+type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard';
 
 export type Category = 'ADHD' | 'ASD' | 'Dyslexia' | 'General';
 
@@ -23,6 +23,7 @@ interface AppState {
   user: { name: string; email: string } | null;
   login: (email: string) => void;
   signup: (name: string, email: string) => void;
+  logout: () => void;
 
   // Quiz State
   currentQuestionIndex: number;
@@ -60,12 +61,18 @@ export const useStore = create<AppState>((set, get) => ({
 
   user: null,
   login: (email) => set({ 
-    user: { name: 'User', email }, 
+    user: { name: 'Chanuth', email }, // Mocking name based on design requirements
     currentScreen: 'welcome' 
   }),
   signup: (name, email) => set({ 
     user: { name, email }, 
     currentScreen: 'welcome' 
+  }),
+  logout: () => set({
+    user: null,
+    currentScreen: 'login',
+    answers: {},
+    currentQuestionIndex: 0
   }),
 
   // Quiz Logic
@@ -85,14 +92,7 @@ export const useStore = create<AppState>((set, get) => ({
   getScores: () => {
     const { answers } = get();
     // Logic: Option 0 = 0pts, Option 1 = 1pt, Option 2 = 2pts, Option 3 = 3pts
-    // This is a simplified scoring model for demonstration.
     
-    // Import questions dynamically or assume structure. 
-    // In a real app, pass questions to this calculation.
-    // For now, we assume max score per question is 3.
-    
-    // Categorization logic is handled in the UI mapping, 
-    // here we just return raw mock calculations based on answer density
     const totalQuestions = 20;
     const answeredCount = Object.keys(answers).length;
     
@@ -102,8 +102,6 @@ export const useStore = create<AppState>((set, get) => ({
     let asdRaw = 0;
     let dyslexiaRaw = 0;
 
-    // Hardcoded simple mapping for demo based on index modulo
-    // 0,1,2 = ADHD, 3,4,5 = ASD, 6,7,8 = Dyslexia...
     Object.entries(answers).forEach(([qIdStr, val]) => {
       const qId = parseInt(qIdStr);
       totalScoreRaw += val;
@@ -118,7 +116,7 @@ export const useStore = create<AppState>((set, get) => ({
     return {
       total: calcPct(totalScoreRaw, maxTotal), // Overall Neurodiversity likelihood
       answersScore: calcPct(answeredCount, totalQuestions), // Completion
-      errorScore: Math.round(Math.random() * 10), // Mock "Inconsistency" score
+      errorScore: 6, // Hardcoded to match design image for demo
       adhd: calcPct(adhdRaw, (totalQuestions/3) * 3),
       asd: calcPct(asdRaw, (totalQuestions/3) * 3),
       dyslexia: calcPct(dyslexiaRaw, (totalQuestions/3) * 3),

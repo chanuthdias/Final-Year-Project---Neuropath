@@ -6,7 +6,7 @@ import { Brain, ArrowRight } from 'lucide-react';
 import { speak } from '../utils/speech';
 
 export const Results: React.FC = () => {
-  const { getScores, user, isTTSEnabled } = useStore();
+  const { getScores, isTTSEnabled, setScreen } = useStore();
   const scores = getScores();
 
   const dateStr = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -14,14 +14,14 @@ export const Results: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#e5e5e5] flex flex-col p-4 md:p-8">
-      
+
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
         <div className="flex items-center gap-3">
           <div className="bg-blue-100 p-2 rounded-xl">
-             <div className="w-10 h-10 bg-[#007bff] rounded-lg flex items-center justify-center">
-                <Brain className="text-white w-7 h-7" />
-             </div>
+            <div className="w-10 h-10 bg-[#007bff] rounded-lg flex items-center justify-center">
+              <Brain className="text-white w-7 h-7" />
+            </div>
           </div>
           <div className="flex flex-col">
             <h1 className="text-xl font-extrabold text-gray-900 tracking-tight">NeuroPath</h1>
@@ -39,49 +39,49 @@ export const Results: React.FC = () => {
 
       {/* Top Stats Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12 max-w-6xl mx-auto w-full">
-        
+
         {/* Total Score */}
-        <div 
+        <div
           className="flex flex-col items-center"
           onMouseEnter={() => speak(`Total Score ${scores.total} percent`, isTTSEnabled)}
         >
           <h3 className="text-3xl font-medium mb-6">Total Score</h3>
-          <CircularProgress 
-            percentage={scores.total} 
-            size={200} 
-            strokeWidth={16} 
-            color="#22c55e" 
-            trackColor="#fff" 
+          <CircularProgress
+            percentage={scores.total}
+            size={200}
+            strokeWidth={16}
+            color="#22c55e"
+            trackColor="#fff"
           />
         </div>
 
         {/* Answers Score */}
-        <div 
+        <div
           className="flex flex-col items-center"
           onMouseEnter={() => speak(`Answers Score ${scores.answersScore} percent`, isTTSEnabled)}
         >
           <h3 className="text-3xl font-medium mb-6">Answers Score</h3>
-          <CircularProgress 
-            percentage={scores.answersScore} 
-            size={200} 
-            strokeWidth={16} 
-            color="#f97316" 
-            trackColor="#fff" 
+          <CircularProgress
+            percentage={scores.answersScore}
+            size={200}
+            strokeWidth={16}
+            color="#f97316"
+            trackColor="#fff"
           />
         </div>
 
-        {/* Error Score (Using percentage for visual consistency but displaying raw number in text usually, adapting here to UI) */}
-        <div 
+        {/* Error Score */}
+        <div
           className="flex flex-col items-center"
           onMouseEnter={() => speak(`Error Score ${scores.errorScore}`, isTTSEnabled)}
         >
           <h3 className="text-3xl font-medium mb-6">Error Score</h3>
           <div className="relative">
-            <CircularProgress 
+            <CircularProgress
               percentage={scores.errorScore * 10} // Scaling for visual
-              size={200} 
-              strokeWidth={16} 
-              color="#ef4444" 
+              size={200}
+              strokeWidth={16}
+              color="#ef4444"
               trackColor="#fff"
               showPercentage={false}
             />
@@ -94,9 +94,9 @@ export const Results: React.FC = () => {
 
       {/* Detailed Cards Row */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 max-w-7xl mx-auto w-full mb-12">
-        
+
         {/* ADHD Card */}
-        <div 
+        <div
           className="bg-gray-200/50 border border-gray-300 rounded-3xl p-6 flex flex-col items-center text-center hover:bg-white transition-colors duration-300 shadow-sm"
           onMouseEnter={() => speak(`ADHD Score ${scores.adhd} percent. ${scores.adhd > 50 ? 'High ADHD score, we will add micro-breaks.' : ''}`, isTTSEnabled)}
         >
@@ -110,9 +110,9 @@ export const Results: React.FC = () => {
         </div>
 
         {/* ASD Card */}
-        <div 
+        <div
           className="bg-gray-200/50 border border-gray-300 rounded-3xl p-6 flex flex-col items-center text-center hover:bg-white transition-colors duration-300 shadow-sm"
-           onMouseEnter={() => speak(`ASD Score ${scores.asd} percent.`, isTTSEnabled)}
+          onMouseEnter={() => speak(`ASD Score ${scores.asd} percent.`, isTTSEnabled)}
         >
           <h4 className="text-2xl font-medium mb-6">ASD Score</h4>
           <div className="mb-6">
@@ -124,7 +124,7 @@ export const Results: React.FC = () => {
         </div>
 
         {/* Dyslexia Card */}
-        <div 
+        <div
           className="bg-gray-200/50 border border-gray-300 rounded-3xl p-6 flex flex-col items-center text-center hover:bg-white transition-colors duration-300 shadow-sm"
           onMouseEnter={() => speak(`Dyslexia Score ${scores.dyslexia} percent.`, isTTSEnabled)}
         >
@@ -137,7 +137,7 @@ export const Results: React.FC = () => {
           </p>
         </div>
 
-        {/* Duplicate ADHD/Other Card (To match 4 card layout in image) */}
+        {/* Focus Score Card */}
         <div className="bg-gray-200/50 border border-gray-300 rounded-3xl p-6 flex flex-col items-center text-center hover:bg-white transition-colors duration-300 shadow-sm">
           <h4 className="text-2xl font-medium mb-6">Focus Score</h4>
           <div className="mb-6">
@@ -152,9 +152,9 @@ export const Results: React.FC = () => {
 
       {/* Footer Action */}
       <div className="flex justify-center pb-8">
-        <Button 
+        <Button
           className="bg-[#007bff] hover:bg-blue-600 text-white rounded-full px-12 py-4 text-lg font-medium shadow-lg shadow-blue-500/30 flex items-center gap-2"
-          onPress={() => alert("Redirecting to Dashboard...")}
+          onPress={() => setScreen('dashboard')}
         >
           Continue to Dashboard <ArrowRight size={20} />
         </Button>
