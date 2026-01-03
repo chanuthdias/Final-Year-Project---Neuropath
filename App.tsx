@@ -2,6 +2,8 @@ import React from 'react';
 import { Login } from './pages/Login';
 import { Signup } from './pages/Signup';
 import { Welcome } from './pages/Welcome';
+import { Quiz } from './pages/Quiz';
+import { Results } from './pages/Results';
 import { useStore } from './store';
 
 const App: React.FC = () => {
@@ -14,6 +16,10 @@ const App: React.FC = () => {
       return <Signup />;
     case 'welcome':
       return <Welcome />;
+    case 'quiz':
+      return <Quiz />;
+    case 'results':
+      return <Results />;
     default:
       return <Login />;
   }

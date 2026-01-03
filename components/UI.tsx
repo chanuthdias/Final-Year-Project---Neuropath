@@ -10,12 +10,13 @@ import { speak } from '../utils/speech';
 import { useStore } from '../store';
 
 // --- Accessible Button ---
-// Extend ComponentProps to ensure all AriaButton props are available (children, events, etc.)
+// Extend ComponentProps and explicitly add properties that might be missing from type inference
 interface MyButtonProps extends React.ComponentProps<typeof AriaButton> {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost';
   fullWidth?: boolean;
-  // Explicitly type className as string to override potentially complex types from RAC
   className?: string;
+  children?: React.ReactNode;
+  onHoverStart?: (e: any) => void;
 }
 
 export const Button: React.FC<MyButtonProps> = ({ 
@@ -59,6 +60,10 @@ interface MyInputProps extends React.ComponentProps<typeof TextField> {
   icon?: React.ReactNode;
   placeholder?: string;
   type?: string;
+  value?: string;
+  onChange?: (value: string) => void;
+  isRequired?: boolean;
+  autoComplete?: string;
 }
 
 export const InputField: React.FC<MyInputProps> = ({ label, icon, placeholder, type = "text", ...props }) => {
@@ -90,6 +95,7 @@ export const InputField: React.FC<MyInputProps> = ({ label, icon, placeholder, t
 interface MyLinkProps extends React.ComponentProps<typeof AriaLink> {
   variant?: 'primary' | 'default';
   className?: string;
+  children?: React.ReactNode;
 }
 
 export const Link: React.FC<MyLinkProps> = ({ children, variant = 'default', className, ...props }) => {
