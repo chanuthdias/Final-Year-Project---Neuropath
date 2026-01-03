@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard';
+type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings';
 
 export type Category = 'ADHD' | 'ASD' | 'Dyslexia' | 'General';
 
