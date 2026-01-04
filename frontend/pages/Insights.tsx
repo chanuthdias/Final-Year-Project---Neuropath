@@ -14,7 +14,7 @@ export const Insights: React.FC = () => {
 
   // Custom layout for Insights to match image exactly (nested sidebar)
   return (
-    <div className="min-h-screen bg-[#e5e5e5] flex">
+    <div className="min-h-screen bg-[#FFFFFF] flex">
       <Sidebar />
 
       {/* Inner Container: Replaces main content area with a 2-column layout */}
@@ -24,12 +24,17 @@ export const Insights: React.FC = () => {
         <div className="w-80 bg-[rgba(0,128,254,0.5)] flex flex-col p-4 border-r border-blue-300 rounded-tr-[40px]">
 
           <div className="flex items-center gap-2 mb-6 text-black font-bold text-lg px-2">
-            <div className="w-6 h-6 bg-[#007bff] rounded-full flex items-center justify-center">
-              <div className="w-3 h-3 bg-white rounded-full relative">
-                <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-[#007bff] rounded-full"></div>
+            {/* Left Brain Icon */}
+            <div className="flex items-center gap-2 px-2">
+              <div className="w-8 h-8 bg-[#007bff] rounded-[5px] flex items-center justify-center shadow-md">
+                <Brain className="text-white w-5 h-5" />
               </div>
             </div>
-            New Chat
+
+            {/* Text */}
+            <span>New Chat</span>
+
+            {/* Edit Icon */}
             <Edit className="ml-auto w-5 h-5 cursor-pointer" />
           </div>
 
@@ -92,11 +97,11 @@ export const Insights: React.FC = () => {
 
               <div className="flex items-center gap-3">
                 <div className="text-right hidden sm:block">
-                  <div className="text-sm font-bold text-gray-900">{user?.name || 'Chanuth'}</div>
+                  <div className="text-sm font-bold text-gray-900">{user?.name || 'User'}</div>
                   <div className="text-xs text-gray-500">Computer Science</div>
                 </div>
                 <img
-                  src="https://api.dicebear.com/7.x/avataaars/svg?seed=Chanuth"
+                  src="https://api.dicebear.com/7.x/avataaars/svg?seed=User"
                   alt="Profile"
                   className="w-10 h-10 rounded-full bg-gray-200 border border-white shadow-sm"
                 />
@@ -106,7 +111,7 @@ export const Insights: React.FC = () => {
 
           {/* Welcome Area */}
           <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full">
-            <h1 className="text-5xl font-bold mb-2">Hello , <span className="font-extrabold">{user?.name || 'Chanuth'}</span></h1>
+            <h1 className="text-5xl font-bold mb-2">Hello, <span className="font-extrabold">{user?.name || 'User'}</span></h1>
             <h2 className="text-4xl font-medium text-gray-900 mb-2">How can I help you today ?</h2>
             <div className="flex items-center gap-2 text-gray-400 mb-12">
               <Plus className="w-5 h-5" /> Suggested

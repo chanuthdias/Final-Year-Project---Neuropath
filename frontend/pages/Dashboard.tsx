@@ -18,8 +18,8 @@ export const Dashboard: React.FC = () => {
   return (
     <DashboardLayout>
       {/* Dashboard Title */}
-      <div className="mb-8" onMouseEnter={() => speak("Welcome back, Chanuth. Your personalized learning dashboard designed for optimal cognitive engagement", isTTSEnabled)}>
-        <h1 className="text-3xl font-bold text-gray-900 mb-1">Welcome back , <span className="text-black">{user?.name || 'Chanuth'}</span></h1>
+      <div className="mb-8" onMouseEnter={() => speak("Welcome back, User. Your personalized learning dashboard designed for optimal cognitive engagement", isTTSEnabled)}>
+        <h1 className="text-3xl font-bold text-gray-900 mb-1">Welcome back , <span className="text-black">{user?.name || 'User'}</span></h1>
         <p className="text-gray-500 text-lg">Your personalized learning dashboard designed for optimal cognitive engagement</p>
       </div>
 

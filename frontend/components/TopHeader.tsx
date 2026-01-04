@@ -34,11 +34,11 @@ export const TopHeader: React.FC = () => {
 
           <div className="flex items-center gap-3">
             <div className="text-right hidden sm:block">
-              <div className="text-sm font-bold text-gray-900">{user?.name || 'Chanuth'}</div>
+              <div className="text-sm font-bold text-gray-900">{user?.name || 'User'}</div>
               <div className="text-xs text-gray-500">Computer Science</div>
             </div>
             <img 
-              src="https://api.dicebear.com/7.x/avataaars/svg?seed=Chanuth" 
+              src="https://api.dicebear.com/7.x/avataaars/svg?seed=User" 
               alt="Profile" 
               className="w-10 h-10 rounded-full bg-gray-200 border border-white shadow-sm"
             />

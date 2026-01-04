@@ -29,6 +29,11 @@ interface AppState {
   signup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
 
+  // Logout Modal State
+  isLogoutModalOpen: boolean;
+  openLogoutModal: () => void;
+  closeLogoutModal: () => void;
+
   // Quiz State
   currentQuestionIndex: number;
   answers: Record<number, number>; // questionId -> optionIndex
@@ -74,7 +79,7 @@ export const useStore = create<AppState>((set, get) => ({
       const data = await api.login(email, password);
       set({ 
         user: data.user, 
-        currentScreen: 'welcome', 
+        currentScreen: 'dashboard', // Direct to dashboard for existing users
         isLoading: false 
       });
     } catch (err: any) {
@@ -86,8 +91,8 @@ export const useStore = create<AppState>((set, get) => ({
       if (err.message === 'Failed to fetch' || err.name === 'TypeError') {
         console.warn("Backend not detected. Using mock login for demo.");
         set({ 
-          user: { name: 'Chanuth', email }, 
-          currentScreen: 'welcome', 
+          user: { name: 'User', email }, 
+          currentScreen: 'dashboard', // Direct to dashboard for existing users
           isLoading: false 
         });
       } else {
@@ -102,7 +107,7 @@ export const useStore = create<AppState>((set, get) => ({
       const data = await api.signup(name, email, password);
       set({ 
         user: data.user, 
-        currentScreen: 'welcome', 
+        currentScreen: 'welcome', // New users go to Welcome -> Quiz
         isLoading: false 
       });
     } catch (err: any) {
@@ -112,7 +117,7 @@ export const useStore = create<AppState>((set, get) => ({
         console.warn("Backend not detected. Using mock signup for demo.");
         set({ 
           user: { name, email }, 
-          currentScreen: 'welcome', 
+          currentScreen: 'welcome', // New users go to Welcome -> Quiz
           isLoading: false 
         });
       } else {
@@ -126,8 +131,14 @@ export const useStore = create<AppState>((set, get) => ({
     currentScreen: 'login',
     answers: {},
     currentQuestionIndex: 0,
-    error: null
+    error: null,
+    isLogoutModalOpen: false
   }),
+
+  // Logout Modal
+  isLogoutModalOpen: false,
+  openLogoutModal: () => set({ isLogoutModalOpen: true }),
+  closeLogoutModal: () => set({ isLogoutModalOpen: false }),
 
   // Quiz Logic
   currentQuestionIndex: 0,
