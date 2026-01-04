@@ -1,6 +1,7 @@
 
 import { create } from 'zustand';
 import { api } from './utils/api';
+import { QUESTIONS as MOCK_QUESTIONS } from './data/questions';
 
 type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings';
 
@@ -35,6 +36,8 @@ interface AppState {
   closeLogoutModal: () => void;
 
   // Quiz State
+  questions: Question[];
+  fetchQuestions: () => Promise<void>;
   currentQuestionIndex: number;
   answers: Record<number, number>; // questionId -> optionIndex
   setAnswer: (questionId: number, optionIndex: number) => void;
@@ -87,7 +90,6 @@ export const useStore = create<AppState>((set, get) => ({
       // FOR DEMO PURPOSES ONLY: 
       // If the backend is unreachable (e.g. Failed to fetch), we simulate success 
       // so the UI review doesn't break for you right now. 
-      // In a real app, you would simply set the error.
       if (err.message === 'Failed to fetch' || err.name === 'TypeError') {
         console.warn("Backend not detected. Using mock login for demo.");
         set({ 
@@ -141,6 +143,19 @@ export const useStore = create<AppState>((set, get) => ({
   closeLogoutModal: () => set({ isLogoutModalOpen: false }),
 
   // Quiz Logic
+  questions: [],
+  fetchQuestions: async () => {
+    set({ isLoading: true });
+    try {
+      const data = await api.getQuestions();
+      set({ questions: data, isLoading: false });
+    } catch (err) {
+      console.warn("Failed to fetch questions from API, using local fallback.", err);
+      // Fallback to local data if API fails (useful for dev/demo)
+      set({ questions: MOCK_QUESTIONS, isLoading: false });
+    }
+  },
+
   currentQuestionIndex: 0,
   answers: {},
   setAnswer: (qId, oIdx) => set((state) => ({
@@ -155,9 +170,11 @@ export const useStore = create<AppState>((set, get) => ({
   resetQuiz: () => set({ currentQuestionIndex: 0, answers: {} }),
 
   getScores: () => {
-    const { answers } = get();
+    const { answers, questions } = get();
+    // Use local mock if state questions are empty for some reason, though fetchQuestions should handle this
+    const sourceQuestions = questions.length > 0 ? questions : MOCK_QUESTIONS;
     
-    const totalQuestions = 20;
+    const totalQuestions = sourceQuestions.length || 20;
     const answeredCount = Object.keys(answers).length;
     
     let totalScoreRaw = 0;
@@ -166,24 +183,34 @@ export const useStore = create<AppState>((set, get) => ({
     let asdRaw = 0;
     let dyslexiaRaw = 0;
 
+    // Calculate max potential scores (approximate for dynamic lists)
+    const adhdCount = sourceQuestions.filter(q => q.category === 'ADHD').length || 1;
+    const asdCount = sourceQuestions.filter(q => q.category === 'ASD').length || 1;
+    const dyslexiaCount = sourceQuestions.filter(q => q.category === 'Dyslexia').length || 1;
+
     Object.entries(answers).forEach(([qIdStr, val]) => {
       const qId = parseInt(qIdStr);
       totalScoreRaw += val;
       
-      if (qId % 3 === 0) adhdRaw += val;
-      else if (qId % 3 === 1) asdRaw += val;
-      else dyslexiaRaw += val;
+      // Find the question object to determine category safely
+      const question = sourceQuestions.find(q => q.id === qId);
+      
+      if (question) {
+        if (question.category === 'ADHD') adhdRaw += val;
+        else if (question.category === 'ASD') asdRaw += val;
+        else if (question.category === 'Dyslexia') dyslexiaRaw += val;
+      }
     });
 
-    const maxTotal = totalQuestions * 3;
+    const maxTotal = totalQuestions * 3; // Assuming max value per question is 3 (indices 0-3)
     
     return {
       total: calcPct(totalScoreRaw, maxTotal), 
       answersScore: calcPct(answeredCount, totalQuestions), 
       errorScore: 6, 
-      adhd: calcPct(adhdRaw, (totalQuestions/3) * 3),
-      asd: calcPct(asdRaw, (totalQuestions/3) * 3),
-      dyslexia: calcPct(dyslexiaRaw, (totalQuestions/3) * 3),
+      adhd: calcPct(adhdRaw, adhdCount * 3),
+      asd: calcPct(asdRaw, asdCount * 3),
+      dyslexia: calcPct(dyslexiaRaw, dyslexiaCount * 3),
     };
   }
 }));

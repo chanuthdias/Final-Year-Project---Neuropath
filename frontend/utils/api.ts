@@ -49,5 +49,12 @@ export const api = {
     } catch (error) {
       throw error;
     }
+  },
+
+  // Fetch Questions from DB
+  getQuestions: async (): Promise<any[]> => {
+    const response = await fetch(`${API_URL}/questions`);
+    if (!response.ok) throw new Error('Failed');
+    return response.json();
   }
 };
