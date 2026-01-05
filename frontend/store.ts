@@ -1,7 +1,6 @@
 
 import { create } from 'zustand';
 import { api } from './utils/api';
-import { QUESTIONS as MOCK_QUESTIONS } from './data/questions';
 
 type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings';
 
@@ -57,7 +56,10 @@ interface AppState {
 }
 
 // Helper to calculate score percentage
-const calcPct = (current: number, max: number) => Math.round((current / max) * 100);
+const calcPct = (current: number, max: number) => {
+  if (max === 0) return 0;
+  return Math.round((current / max) * 100);
+};
 
 export const useStore = create<AppState>((set, get) => ({
   currentScreen: 'login',
@@ -78,28 +80,15 @@ export const useStore = create<AppState>((set, get) => ({
   login: async (email, password) => {
     set({ isLoading: true, error: null });
     try {
-      // Try to call the real backend
       const data = await api.login(email, password);
       set({ 
         user: data.user, 
-        currentScreen: 'dashboard', // Direct to dashboard for existing users
+        currentScreen: 'dashboard', 
         isLoading: false 
       });
     } catch (err: any) {
       console.error("Login Error:", err);
-      // FOR DEMO PURPOSES ONLY: 
-      // If the backend is unreachable (e.g. Failed to fetch), we simulate success 
-      // so the UI review doesn't break for you right now. 
-      if (err.message === 'Failed to fetch' || err.name === 'TypeError') {
-        console.warn("Backend not detected. Using mock login for demo.");
-        set({ 
-          user: { name: 'User', email }, 
-          currentScreen: 'dashboard', // Direct to dashboard for existing users
-          isLoading: false 
-        });
-      } else {
-        set({ error: err.message, isLoading: false });
-      }
+      set({ error: err.message || 'Login failed', isLoading: false });
     }
   },
 
@@ -109,22 +98,12 @@ export const useStore = create<AppState>((set, get) => ({
       const data = await api.signup(name, email, password);
       set({ 
         user: data.user, 
-        currentScreen: 'welcome', // New users go to Welcome -> Quiz
+        currentScreen: 'welcome', 
         isLoading: false 
       });
     } catch (err: any) {
       console.error("Signup Error:", err);
-      // Fallback for demo if backend missing
-      if (err.message === 'Failed to fetch' || err.name === 'TypeError') {
-        console.warn("Backend not detected. Using mock signup for demo.");
-        set({ 
-          user: { name, email }, 
-          currentScreen: 'welcome', // New users go to Welcome -> Quiz
-          isLoading: false 
-        });
-      } else {
-        set({ error: err.message, isLoading: false });
-      }
+      set({ error: err.message || 'Signup failed', isLoading: false });
     }
   },
 
@@ -134,7 +113,8 @@ export const useStore = create<AppState>((set, get) => ({
     answers: {},
     currentQuestionIndex: 0,
     error: null,
-    isLogoutModalOpen: false
+    isLogoutModalOpen: false,
+    questions: [] // Clear questions on logout if desired, or keep them cached
   }),
 
   // Logout Modal
@@ -145,14 +125,13 @@ export const useStore = create<AppState>((set, get) => ({
   // Quiz Logic
   questions: [],
   fetchQuestions: async () => {
-    set({ isLoading: true });
+    set({ isLoading: true, error: null });
     try {
       const data = await api.getQuestions();
       set({ questions: data, isLoading: false });
-    } catch (err) {
-      console.warn("Failed to fetch questions from API, using local fallback.", err);
-      // Fallback to local data if API fails (useful for dev/demo)
-      set({ questions: MOCK_QUESTIONS, isLoading: false });
+    } catch (err: any) {
+      console.error("Failed to fetch questions:", err);
+      set({ error: "Failed to load questions. Please check your connection.", isLoading: false });
     }
   },
 
@@ -171,10 +150,14 @@ export const useStore = create<AppState>((set, get) => ({
 
   getScores: () => {
     const { answers, questions } = get();
-    // Use local mock if state questions are empty for some reason, though fetchQuestions should handle this
-    const sourceQuestions = questions.length > 0 ? questions : MOCK_QUESTIONS;
+    const sourceQuestions = questions;
     
-    const totalQuestions = sourceQuestions.length || 20;
+    const totalQuestions = sourceQuestions.length;
+    // Default to a safe score object if no questions loaded
+    if (totalQuestions === 0) {
+      return { total: 0, answersScore: 0, errorScore: 0, adhd: 0, asd: 0, dyslexia: 0 };
+    }
+
     const answeredCount = Object.keys(answers).length;
     
     let totalScoreRaw = 0;
@@ -183,16 +166,17 @@ export const useStore = create<AppState>((set, get) => ({
     let asdRaw = 0;
     let dyslexiaRaw = 0;
 
-    // Calculate max potential scores (approximate for dynamic lists)
-    const adhdCount = sourceQuestions.filter(q => q.category === 'ADHD').length || 1;
-    const asdCount = sourceQuestions.filter(q => q.category === 'ASD').length || 1;
-    const dyslexiaCount = sourceQuestions.filter(q => q.category === 'Dyslexia').length || 1;
+    // Calculate max potential scores
+    // Note: If filter returns 0 items, we default to 1 to avoid division by zero in calcPct call, 
+    // although calcPct now handles max=0.
+    const adhdCount = sourceQuestions.filter(q => q.category === 'ADHD').length;
+    const asdCount = sourceQuestions.filter(q => q.category === 'ASD').length;
+    const dyslexiaCount = sourceQuestions.filter(q => q.category === 'Dyslexia').length;
 
     Object.entries(answers).forEach(([qIdStr, val]) => {
       const qId = parseInt(qIdStr);
       totalScoreRaw += val;
       
-      // Find the question object to determine category safely
       const question = sourceQuestions.find(q => q.id === qId);
       
       if (question) {
@@ -202,12 +186,12 @@ export const useStore = create<AppState>((set, get) => ({
       }
     });
 
-    const maxTotal = totalQuestions * 3; // Assuming max value per question is 3 (indices 0-3)
+    const maxTotal = totalQuestions * 3; 
     
     return {
       total: calcPct(totalScoreRaw, maxTotal), 
       answersScore: calcPct(answeredCount, totalQuestions), 
-      errorScore: 6, 
+      errorScore: 6, // Static logic for now as per original
       adhd: calcPct(adhdRaw, adhdCount * 3),
       asd: calcPct(asdRaw, asdCount * 3),
       dyslexia: calcPct(dyslexiaRaw, dyslexiaCount * 3),

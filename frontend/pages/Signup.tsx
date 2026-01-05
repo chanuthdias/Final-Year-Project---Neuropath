@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { InputField, Button, Link } from '../components/UI';
-import { Mail, Lock, User, AlertCircle } from 'lucide-react';
+import { Mail, Lock, User, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../store';
 
 export const Signup: React.FC = () => {
@@ -10,6 +10,8 @@ export const Signup: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
 
   const handleSignup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,8 +49,13 @@ export const Signup: React.FC = () => {
 
         <InputField
           placeholder="Password"
-          type="password"
+          type={showPassword ? "text" : "password"}
           icon={<Lock size={20} />}
+          rightIcon={
+            <button type="button" onClick={() => setShowPassword(!showPassword)} className="focus:outline-none">
+              {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
+            </button>
+          }
           value={password}
           onChange={setPassword}
           isRequired

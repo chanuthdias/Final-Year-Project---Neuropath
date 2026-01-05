@@ -1,9 +1,10 @@
+
 import React from 'react';
-import { 
-  Button as AriaButton, 
-  Input as AriaInput, 
-  Label, 
-  TextField, 
+import {
+  Button as AriaButton,
+  Input as AriaInput,
+  Label,
+  TextField,
   Link as AriaLink
 } from 'react-aria-components';
 import { speak } from '../utils/speech';
@@ -17,20 +18,26 @@ interface MyButtonProps extends React.ComponentProps<typeof AriaButton> {
   className?: string;
   children?: React.ReactNode;
   onHoverStart?: (e: any) => void;
+  onPress?: (e: any) => void;
+  type?: 'button' | 'submit' | 'reset';
+  isDisabled?: boolean;
 }
 
-export const Button: React.FC<MyButtonProps> = ({ 
-  children, 
-  variant = 'primary', 
-  fullWidth = false, 
+export const Button: React.FC<MyButtonProps> = ({
+  children,
+  variant = 'primary',
+  fullWidth = false,
   className,
   onHoverStart, // Intercept for TTS hover hints
-  ...props 
+  onPress,
+  type = 'button',
+  isDisabled,
+  ...props
 }) => {
   const { isTTSEnabled } = useStore();
 
   const baseStyles = "px-6 py-3 rounded-full font-semibold transition-all duration-200 focus-ring flex items-center justify-center cursor-pointer";
-  
+
   const variants = {
     primary: "bg-[#007bff] text-white hover:bg-blue-600 shadow-lg shadow-blue-500/30",
     secondary: "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50",
@@ -41,8 +48,11 @@ export const Button: React.FC<MyButtonProps> = ({
   const widthClass = fullWidth ? "w-full" : "";
 
   return (
-    <AriaButton 
-      {...props} 
+    <AriaButton
+      {...props}
+      onPress={onPress}
+      type={type}
+      isDisabled={isDisabled}
       className={`${baseStyles} ${variants[variant]} ${widthClass} ${className || ''}`}
       onHoverStart={(e) => {
         if (typeof children === 'string') speak(children, isTTSEnabled);
@@ -58,6 +68,7 @@ export const Button: React.FC<MyButtonProps> = ({
 interface MyInputProps extends React.ComponentProps<typeof TextField> {
   label?: string;
   icon?: React.ReactNode;
+  rightIcon?: React.ReactNode;
   placeholder?: string;
   type?: string;
   value?: string;
@@ -66,7 +77,7 @@ interface MyInputProps extends React.ComponentProps<typeof TextField> {
   autoComplete?: string;
 }
 
-export const InputField: React.FC<MyInputProps> = ({ label, icon, placeholder, type = "text", ...props }) => {
+export const InputField: React.FC<MyInputProps> = ({ label, icon, rightIcon, placeholder, type = "text", ...props }) => {
   const { isTTSEnabled } = useStore();
 
   return (
@@ -78,14 +89,19 @@ export const InputField: React.FC<MyInputProps> = ({ label, icon, placeholder, t
             {icon}
           </div>
         )}
-        <AriaInput 
-          className={`w-full bg-white border-2 border-gray-200 rounded-full py-3 ${icon ? 'pl-12' : 'pl-4'} pr-4 text-gray-800 placeholder-gray-400 focus:border-[#007bff] focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all`}
+        <AriaInput
+          className={`w-full bg-white border-2 border-gray-200 rounded-full py-3 ${icon ? 'pl-12' : 'pl-4'} ${rightIcon ? 'pr-12' : 'pr-4'} text-gray-800 placeholder-gray-400 focus:border-[#007bff] focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all`}
           placeholder={placeholder}
           type={type}
           onFocus={() => {
             if (placeholder) speak(placeholder, isTTSEnabled);
           }}
         />
+        {rightIcon && (
+          <div className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#007bff] transition-colors z-10 flex items-center justify-center">
+            {rightIcon}
+          </div>
+        )}
       </div>
     </TextField>
   );
@@ -96,12 +112,13 @@ interface MyLinkProps extends React.ComponentProps<typeof AriaLink> {
   variant?: 'primary' | 'default';
   className?: string;
   children?: React.ReactNode;
+  href?: string;
 }
 
-export const Link: React.FC<MyLinkProps> = ({ children, variant = 'default', className, ...props }) => {
+export const Link: React.FC<MyLinkProps> = ({ children, variant = 'default', className, href, ...props }) => {
   const styles = variant === 'primary' ? "text-[#007bff] font-semibold hover:underline" : "text-gray-500 hover:text-[#007bff] underline decoration-1 underline-offset-4";
   return (
-    <AriaLink {...props} className={`focus-ring rounded px-1 cursor-pointer ${styles} ${className || ''}`}>
+    <AriaLink {...props} href={href} className={`focus-ring rounded px-1 cursor-pointer ${styles} ${className || ''}`}>
       {children}
     </AriaLink>
   );

@@ -2,13 +2,14 @@
 import React, { useState } from 'react';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { InputField, Button, Link } from '../components/UI';
-import { Mail, Lock, AlertCircle } from 'lucide-react';
+import { Mail, Lock, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../store';
 
 export const Login: React.FC = () => {
   const { setScreen, login, isLoading, error } = useStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,8 +37,13 @@ export const Login: React.FC = () => {
 
         <InputField
           placeholder="Password"
-          type="password"
+          type={showPassword ? "text" : "password"}
           icon={<Lock size={20} />}
+          rightIcon={
+            <button type="button" onClick={() => setShowPassword(!showPassword)} className="focus:outline-none">
+              {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
+            </button>
+          }
           value={password}
           onChange={setPassword}
           isRequired
