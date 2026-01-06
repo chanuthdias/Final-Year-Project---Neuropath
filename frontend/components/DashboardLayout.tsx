@@ -1,7 +1,9 @@
+
 import React from 'react';
 import { Sidebar } from './Sidebar';
 import { TopHeader } from './TopHeader';
 import { LogoutModal } from './LogoutModal';
+import { ChatWidget } from './ChatWidget';
 import { useStore } from '../store';
 
 interface DashboardLayoutProps {
@@ -19,9 +21,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, hide
     >
       <LogoutModal />
       <Sidebar />
-      <div className="flex-1 p-4 md:p-8 overflow-y-auto h-screen">
+      <div className="flex-1 p-4 md:p-8 overflow-y-auto h-screen relative">
         {!hideHeader && <TopHeader />}
         {children}
+        <ChatWidget />
       </div>
     </div>
   );

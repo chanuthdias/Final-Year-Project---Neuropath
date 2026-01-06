@@ -86,5 +86,23 @@ export const api = {
     } catch (error) {
       throw error;
     }
+  },
+
+  // Search YouTube for Academic Content
+  searchYouTube: async (query: string): Promise<any[]> => {
+    try {
+      const response = await fetch(`${API_URL}/youtube/search?query=${encodeURIComponent(query)}`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to search videos');
+      }
+
+      return await response.json();
+    } catch (error) {
+      throw error;
+    }
   }
 };

@@ -5,13 +5,35 @@ import { InputField, Button, Link } from '../components/UI';
 import { Mail, Lock, User, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../store';
 
+const GOOGLE_CLIENT_ID = '89265069858-flobpjpu57v0mdbvme60no2bikv4ttuf.apps.googleusercontent.com';
+
+declare global {
+  interface Window {
+    google: any;
+  }
+}
+
 export const Signup: React.FC = () => {
-  const { setScreen, signup, isLoading, error } = useStore();
+  const { setScreen, signup, loginWithGoogle, isLoading, error } = useStore();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  const handleGoogleSignup = () => {
+    if (window.google) {
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube.readonly',
+        callback: (tokenResponse: any) => {
+          if (tokenResponse && tokenResponse.access_token) {
+            loginWithGoogle(tokenResponse.access_token);
+          }
+        },
+      });
+      client.requestAccessToken();
+    }
+  };
 
   const handleSignup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,6 +106,7 @@ export const Signup: React.FC = () => {
           variant="secondary"
           fullWidth
           className="flex items-center gap-3 text-gray-600 font-medium"
+          onPress={handleGoogleSignup}
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />

@@ -1,15 +1,51 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { InputField, Button, Link } from '../components/UI';
 import { Mail, Lock, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../store';
 
+// Placeholder Client ID - Replace with your own from Google Cloud Console
+const GOOGLE_CLIENT_ID = '89265069858-flobpjpu57v0mdbvme60no2bikv4ttuf.apps.googleusercontent.com';
+
+declare global {
+  interface Window {
+    google: any;
+  }
+}
+
 export const Login: React.FC = () => {
-  const { setScreen, login, isLoading, error } = useStore();
+  const { setScreen, login, loginWithGoogle, isLoading, error } = useStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    // Check if Google script is loaded
+    if (window.google) {
+      // We use initTokenClient (OAuth 2.0 Implicit Flow) to get an access token
+      // directly, which we can then use for YouTube API calls.
+      // If we just wanted login, we'd use initGoogleOneTap or renderButton (ID Token).
+    }
+  }, []);
+
+  const handleGoogleLogin = () => {
+    if (window.google) {
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        // Scopes: User Info for login, YouTube Readonly for fetching lessons
+        scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube.readonly',
+        callback: (tokenResponse: any) => {
+          if (tokenResponse && tokenResponse.access_token) {
+            loginWithGoogle(tokenResponse.access_token);
+          }
+        },
+      });
+      client.requestAccessToken();
+    } else {
+      alert("Google Sign-In script not loaded yet. Please refresh.");
+    }
+  };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,6 +108,7 @@ export const Login: React.FC = () => {
           variant="secondary"
           fullWidth
           className="flex items-center gap-3 text-gray-600 font-medium"
+          onPress={handleGoogleLogin}
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path

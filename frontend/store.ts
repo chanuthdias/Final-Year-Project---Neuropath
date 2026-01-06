@@ -141,16 +141,22 @@ interface AppState {
   
   // Auth State
   user: { name: string; email: string; neuroType?: string } | null;
+  googleAccessToken: string | null; // Storing the token for YouTube
   isLoading: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
+  loginWithGoogle: (accessToken: string) => Promise<void>; // New action
   logout: () => void;
 
   // Logout Modal State
   isLogoutModalOpen: boolean;
   openLogoutModal: () => void;
   closeLogoutModal: () => void;
+
+  // Chat Widget State
+  isChatWidgetOpen: boolean;
+  toggleChatWidget: () => void;
 
   // Quiz State
   questions: Question[];
@@ -232,6 +238,7 @@ export const useStore = create<AppState>((set, get) => ({
   }),
 
   user: null,
+  googleAccessToken: null,
   isLoading: false,
   error: null,
 
@@ -277,8 +284,43 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
+  loginWithGoogle: async (accessToken: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      // 1. Fetch user info from Google
+      const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      
+      if (!userInfoResponse.ok) throw new Error("Failed to fetch Google User Info");
+      
+      const googleUser = await userInfoResponse.json();
+
+      // 2. Here you would typically call your backend to create/login the user
+      // For this demo, we'll simulate a successful backend interaction and map the google user
+      const appUser = {
+        name: googleUser.name,
+        email: googleUser.email,
+        neuroType: 'General'
+      };
+
+      set({ 
+        user: appUser,
+        googleAccessToken: accessToken,
+        currentScreen: 'dashboard',
+        isLoading: false,
+        theme: THEMES.General
+      });
+
+    } catch (err: any) {
+      console.error("Google Login Error:", err);
+      set({ error: "Google Login failed. Please try again.", isLoading: false });
+    }
+  },
+
   logout: () => set({
     user: null,
+    googleAccessToken: null,
     currentScreen: 'login',
     answers: {},
     currentQuestionIndex: 0,
@@ -292,6 +334,10 @@ export const useStore = create<AppState>((set, get) => ({
   isLogoutModalOpen: false,
   openLogoutModal: () => set({ isLogoutModalOpen: true }),
   closeLogoutModal: () => set({ isLogoutModalOpen: false }),
+
+  // Chat Widget
+  isChatWidgetOpen: false,
+  toggleChatWidget: () => set((state) => ({ isChatWidgetOpen: !state.isChatWidgetOpen })),
 
   // Quiz Logic
   questions: [],
