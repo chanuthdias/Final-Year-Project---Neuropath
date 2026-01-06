@@ -15,26 +15,32 @@ import { useStore } from '../store';
 export const Sidebar: React.FC = () => {
   const { currentScreen, setScreen, openLogoutModal, theme } = useStore();
 
-  const SidebarItem = ({ icon: Icon, label, screen, onClick }: any) => {
+  const SidebarItem = ({ icon: Icon, label, screen, onClick, isDestructive }: any) => {
     const active = currentScreen === screen;
+
+    // Define colors based on whether it is a destructive action (like Logout)
+    const baseColor = isDestructive ? 'rgba(255, 0, 0, 0.7)' : theme.secondaryText; // red-500 with 0.7 opacity
+    const hoverTextColor = isDestructive ? '#ff0000ff' : theme.highlight; // red-800 (dark red)
+    const hoverBgColor = isDestructive ? 'rgba(254, 242, 242, 1)' : theme.highlight + '10'; // red-50 or theme highlight light
+
     return (
       <div
         className={`flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors`}
         style={{
           backgroundColor: active ? theme.highlight + '20' : 'transparent', // 20 hex = low opacity
-          color: active ? theme.highlight : theme.secondaryText
+          color: active ? theme.highlight : baseColor
         }}
         onClick={() => onClick ? onClick() : setScreen(screen)}
         onMouseEnter={(e) => {
           if (!active) {
-            e.currentTarget.style.backgroundColor = theme.highlight + '10';
-            e.currentTarget.style.color = theme.highlight;
+            e.currentTarget.style.backgroundColor = hoverBgColor;
+            e.currentTarget.style.color = hoverTextColor;
           }
         }}
         onMouseLeave={(e) => {
           if (!active) {
             e.currentTarget.style.backgroundColor = 'transparent';
-            e.currentTarget.style.color = theme.secondaryText;
+            e.currentTarget.style.color = baseColor;
           }
         }}
       >
@@ -88,7 +94,7 @@ export const Sidebar: React.FC = () => {
         <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Settings</div>
         <div className="flex flex-col gap-1">
           <SidebarItem icon={Settings} label="Settings" screen="settings" />
-          <SidebarItem icon={LogOut} label="Logout" onClick={openLogoutModal} />
+          <SidebarItem icon={LogOut} label="Logout" onClick={openLogoutModal} isDestructive={true} />
         </div>
       </div>
     </div>

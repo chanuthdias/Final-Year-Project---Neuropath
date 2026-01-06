@@ -1,3 +1,4 @@
+
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -25,13 +26,15 @@ router.post('/signup', async (req, res) => {
         const user = await User.create({
             name,
             email,
-            password: hashedPassword
+            password: hashedPassword,
+            neuroType: 'General'
         });
 
         res.status(201).json({
             user: {
                 name: user.name,
-                email: user.email
+                email: user.email,
+                neuroType: user.neuroType
             }
         });
     } catch (error) {
@@ -58,12 +61,35 @@ router.post('/login', async (req, res) => {
         res.json({
             user: {
                 name: user.name,
-                email: user.email
+                email: user.email,
+                neuroType: user.neuroType || 'General'
             }
         });
     } catch (error) {
         console.error('Login error:', error);
         res.status(500).json({ message: 'Login failed' });
+    }
+});
+
+/* ---------------- UPDATE NEUROTYPE ---------------- */
+router.put('/update-neurotype', async (req, res) => {
+    try {
+        const { email, neuroType } = req.body;
+        // Find user by email and update neuroType
+        const user = await User.findOneAndUpdate(
+            { email },
+            { neuroType },
+            { new: true } // return updated document
+        );
+
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        res.json({ success: true, neuroType: user.neuroType });
+    } catch (error) {
+        console.error('Update error:', error);
+        res.status(500).json({ message: 'Update failed' });
     }
 });
 

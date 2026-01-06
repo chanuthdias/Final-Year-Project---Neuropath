@@ -36,8 +36,8 @@ export const Dashboard: React.FC = () => {
         >
           <div>
             <div className="font-bold mb-1" style={{ color: theme.secondaryText }}>Overall Progress</div>
-            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>72 %</div>
-            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 8%</div>
+            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>0 %</div>
+            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 0%</div>
           </div>
           <div
             className="w-12 h-12 rounded-xl flex items-center justify-center shadow-sm"
@@ -54,8 +54,8 @@ export const Dashboard: React.FC = () => {
         >
           <div>
             <div className="font-bold mb-1" style={{ color: theme.secondaryText }}>Completed Tasks</div>
-            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>18</div>
-            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 3 today</div>
+            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>0</div>
+            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 0 today</div>
           </div>
           <div
             className="w-12 h-12 rounded-xl flex items-center justify-center shadow-sm"
@@ -72,8 +72,8 @@ export const Dashboard: React.FC = () => {
         >
           <div>
             <div className="font-bold mb-1" style={{ color: theme.secondaryText }}>Study Time Today</div>
-            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>2.5 h</div>
-            <div className="text-sm font-medium" style={{ color: theme.secondaryText }}>45 min left</div>
+            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>0 h</div>
+            <div className="text-sm font-medium" style={{ color: theme.secondaryText }}>0 min left</div>
           </div>
           <div
             className="w-12 h-12 rounded-xl flex items-center justify-center shadow-sm"
@@ -90,8 +90,8 @@ export const Dashboard: React.FC = () => {
         >
           <div>
             <div className="font-bold mb-1" style={{ color: theme.secondaryText }}>Focus Score</div>
-            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>85</div>
-            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 12</div>
+            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>0</div>
+            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 0</div>
           </div>
           <div
             className="w-12 h-12 rounded-xl flex items-center justify-center shadow-sm"
@@ -119,8 +119,8 @@ export const Dashboard: React.FC = () => {
             <BookOpen className="w-5 h-5" style={{ color: theme.highlight }} />
           </div>
           <div>
-            <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>4</div>
-            <div className="text-xs font-medium mt-1" style={{ color: theme.secondaryText }}>2 completed this week</div>
+            <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>0</div>
+            <div className="text-xs font-medium mt-1" style={{ color: theme.secondaryText }}>0 completed this week</div>
           </div>
         </div>
 
@@ -134,8 +134,8 @@ export const Dashboard: React.FC = () => {
             <ClipboardList className="w-5 h-5" style={{ color: theme.progressBar }} />
           </div>
           <div>
-            <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>12 Days</div>
-            <div className="text-xs font-medium mt-1" style={{ color: theme.secondaryText }}>2 completed this week</div>
+            <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>0 Days</div>
+            <div className="text-xs font-medium mt-1" style={{ color: theme.secondaryText }}>0 completed this week</div>
           </div>
         </div>
 
@@ -149,8 +149,8 @@ export const Dashboard: React.FC = () => {
             <TargetIcon className="w-5 h-5" style={{ color: theme.progressBar }} />
           </div>
           <div>
-            <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>28 min</div>
-            <div className="text-xs font-medium mt-1" style={{ color: theme.secondaryText }}>2 completed this week</div>
+            <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>0 min</div>
+            <div className="text-xs font-medium mt-1" style={{ color: theme.secondaryText }}>0 completed this week</div>
           </div>
         </div>
 

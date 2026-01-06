@@ -133,13 +133,14 @@ interface AppState {
   // Theme State
   theme: Theme;
   determineTheme: () => void;
+  saveNeuroType: (type: string) => Promise<void>;
 
   // Accessibility State
   isTTSEnabled: boolean;
   toggleTTS: () => void;
   
   // Auth State
-  user: { name: string; email: string } | null;
+  user: { name: string; email: string; neuroType?: string } | null;
   isLoading: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
@@ -195,11 +196,30 @@ export const useStore = create<AppState>((set, get) => ({
     // Find highest score
     const max = categories.reduce((prev, current) => (prev.score > current.score) ? prev : current);
 
+    let selectedTheme = THEMES.ADHD; // Default Fallback
+
     if (max.score > 0 && THEMES[max.id]) {
-      set({ theme: THEMES[max.id] });
+      selectedTheme = THEMES[max.id];
+      // Save result to backend
+      get().saveNeuroType(max.id);
     } else {
-      // Fallback
-      set({ theme: THEMES.ADHD });
+        // Fallback default save if nothing significant
+        get().saveNeuroType('General');
+    }
+
+    set({ theme: selectedTheme });
+  },
+
+  saveNeuroType: async (neuroType: string) => {
+    const user = get().user;
+    if (user) {
+        try {
+            await api.updateNeuroType(user.email, neuroType);
+            // Update local user state
+            set({ user: { ...user, neuroType } });
+        } catch (err) {
+            console.error("Failed to save neuroType preference", err);
+        }
     }
   },
 
@@ -219,13 +239,22 @@ export const useStore = create<AppState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await api.login(email, password);
+      
+      // Determine theme from saved user preference
+      let storedTheme = THEMES.ADHD;
+      if (data.user.neuroType && THEMES[data.user.neuroType]) {
+        storedTheme = THEMES[data.user.neuroType];
+      } else if (data.user.neuroType === 'General') {
+        storedTheme = THEMES.General;
+      }
+
       set({ 
         user: data.user, 
         currentScreen: 'dashboard', 
-        isLoading: false 
+        isLoading: false,
+        theme: storedTheme 
       });
-      // trigger theme check if user already has data
-      get().determineTheme();
+      
     } catch (err: any) {
       console.error("Login Error:", err);
       set({ error: err.message || 'Login failed', isLoading: false });
@@ -239,7 +268,8 @@ export const useStore = create<AppState>((set, get) => ({
       set({ 
         user: data.user, 
         currentScreen: 'welcome', 
-        isLoading: false 
+        isLoading: false,
+        theme: THEMES.General // Default for new user
       });
     } catch (err: any) {
       console.error("Signup Error:", err);
