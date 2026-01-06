@@ -1,3 +1,4 @@
+
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -5,6 +6,7 @@ require('dotenv').config();
 
 const authRoutes = require('./routes/auth');
 const questionRoutes = require('./routes/questionRoutes');
+const chatRoutes = require('./routes/chat');
 
 const app = express();
 
@@ -17,6 +19,7 @@ mongoose.connect(process.env.MONGO_URI)
 
 app.use('/api/auth', authRoutes);
 app.use('/api/questions', questionRoutes);
+app.use('/api/chat', chatRoutes);
 
 const PORT = process.env.PORT || 5000;
 

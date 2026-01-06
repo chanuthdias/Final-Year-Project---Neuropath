@@ -4,7 +4,7 @@ const QuestionSchema = new mongoose.Schema({
     text: { type: String, required: true },
     category: {
         type: String,
-        enum: ['ADHD', 'ASD', 'Dyslexia', 'General'],
+        enum: ['ADHD', 'ASD', 'Dyslexia', 'Dyspraxia', 'Dyscalculia', 'General'],
         required: true
     },
     options: {

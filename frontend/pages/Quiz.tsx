@@ -34,12 +34,12 @@ export const Quiz: React.FC = () => {
   const progressPct = totalQuestions > 0 ? Math.round(((currentQuestionIndex) / totalQuestions) * 100) : 0;
 
   // Check if current question has an answer
+  // answers maps ID -> OptionIndex. 0 is a valid index, so strict undefined check is needed.
   const isAnswered = question ? answers[question.id] !== undefined : false;
 
   // Trigger TTS on question change
   useEffect(() => {
     if (!showBreak && question) {
-      // Small delay to allow transition
       const timer = setTimeout(() => {
         speak(`Question ${question.id}. ${question.text}. Options are: ${question.options.join(', ')}`, isTTSEnabled);
       }, 500);

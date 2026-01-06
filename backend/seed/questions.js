@@ -98,5 +98,35 @@ module.exports = [
     text: "Do you struggle with 'executive function' tasks like planning a trip or managing a budget?",
     category: "General",
     options: ["Never", "Rarely", "Sometimes", "Often"]
+  },
+  {
+    text: "Do you find tasks requiring coordination (tying shoelaces, using tools, sports) difficult?",
+    category: "Dyspraxia",
+    options: ["Never", "Rarely", "Sometimes", "Often"]
+  },
+  {
+    text: "Do you bump into objects or misjudge distances frequently?",
+    category: "Dyspraxia",
+    options: ["Never", "Rarely", "Sometimes", "Often"]
+  },
+  {
+    text: "Do you find handwriting tiring, slow, or painful?",
+    category: "Dyspraxia",
+    options: ["Never", "Rarely", "Sometimes", "Often"]
+  },
+  {
+    text: "Do you find it difficult to understand numbers, quantities, or basic arithmetic?",
+    category: "Dyscalculia",
+    options: ["Never", "Rarely", "Sometimes", "Often"]
+  },
+  {
+    text: "Do you struggle to estimate time, money, or distances?",
+    category: "Dyscalculia",
+    options: ["Never", "Rarely", "Sometimes", "Often"]
+  },
+  {
+    text: "Do numbers appear jumbled or confusing even after practice?",
+    category: "Dyscalculia",
+    options: ["Never", "Rarely", "Sometimes", "Often"]
   }
 ];

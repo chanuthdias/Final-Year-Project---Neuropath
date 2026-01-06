@@ -21,6 +21,7 @@ interface MyButtonProps extends React.ComponentProps<typeof AriaButton> {
   onPress?: (e: any) => void;
   type?: 'button' | 'submit' | 'reset';
   isDisabled?: boolean;
+  style?: React.CSSProperties;
 }
 
 export const Button: React.FC<MyButtonProps> = ({
@@ -32,6 +33,7 @@ export const Button: React.FC<MyButtonProps> = ({
   onPress,
   type = 'button',
   isDisabled,
+  style,
   ...props
 }) => {
   const { isTTSEnabled } = useStore();
@@ -54,6 +56,7 @@ export const Button: React.FC<MyButtonProps> = ({
       type={type}
       isDisabled={isDisabled}
       className={`${baseStyles} ${variants[variant]} ${widthClass} ${className || ''}`}
+      style={style}
       onHoverStart={(e) => {
         if (typeof children === 'string') speak(children, isTTSEnabled);
         if (onHoverStart) onHoverStart(e);

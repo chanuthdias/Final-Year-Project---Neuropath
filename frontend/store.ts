@@ -4,7 +4,7 @@ import { api } from './utils/api';
 
 type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings';
 
-export type Category = 'ADHD' | 'ASD' | 'Dyslexia' | 'General';
+export type Category = 'ADHD' | 'ASD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General';
 
 interface Question {
   id: number;
@@ -13,10 +13,127 @@ interface Question {
   options: string[];
 }
 
+// --- Theme Definitions ---
+export interface Theme {
+  name: string;
+  mainBg: string;
+  sidebarBg: string;
+  cardBg: string;
+  primaryText: string;
+  secondaryText: string;
+  highlight: string;
+  icon: string;
+  progressBar: string;
+  progressTrack: string;
+}
+
+const THEMES: Record<string, Theme> = {
+  ADHD: {
+    name: 'ADHD',
+    mainBg: '#F9FAFB', 
+    sidebarBg: '#EEF2FF', 
+    cardBg: '#FFFFFF',
+    primaryText: '#111827', 
+    secondaryText: '#4B5563',
+    highlight: '#2563EB', 
+    icon: '#2563EB',
+    progressBar: '#22C55E', 
+    progressTrack: '#D1D5DB'
+  },
+  ASD: {
+    name: 'ASD',
+    mainBg: '#F7FAF9',
+    sidebarBg: '#E6F4F1',
+    cardBg: '#FFFFFF',
+    primaryText: '#0F172A',
+    secondaryText: '#475569',
+    highlight: '#0D9488', 
+    icon: '#0D9488',
+    progressBar: '#14B8A6',
+    progressTrack: '#D1D5DB'
+  },
+  Dyslexia: {
+    name: 'Dyslexia',
+    mainBg: '#FDFCF7', 
+    sidebarBg: '#F3EAD7',
+    cardBg: '#FFFDF8',
+    primaryText: '#2B2B2B',
+    secondaryText: '#5B5B5B',
+    highlight: '#8B5E34', 
+    icon: '#8B5E34',
+    progressBar: '#C0841D',
+    progressTrack: '#D1D5DB'
+  },
+  Dyspraxia: {
+    name: 'Dyspraxia',
+    mainBg: '#F8FAFC',
+    sidebarBg: '#E0F2FE',
+    cardBg: '#FFFFFF',
+    primaryText: '#0F172A',
+    secondaryText: '#475569',
+    highlight: '#0284C7',
+    icon: '#0284C7',
+    progressBar: '#38BDF8',
+    progressTrack: '#D1D5DB'
+  },
+  Dyscalculia: {
+    name: 'Dyscalculia',
+    mainBg: '#FAF7FC',
+    sidebarBg: '#F3E8FF',
+    cardBg: '#FFFFFF',
+    primaryText: '#1F1235',
+    secondaryText: '#5B4B8A',
+    highlight: '#7C3AED', 
+    icon: '#7C3AED',
+    progressBar: '#A855F7',
+    progressTrack: '#D1D5DB'
+  },
+  General: {
+    name: 'General',
+    mainBg: '#F9FAFB', 
+    sidebarBg: '#EEF2FF', 
+    cardBg: '#FFFFFF',
+    primaryText: '#111827', 
+    secondaryText: '#4B5563',
+    highlight: '#2563EB', 
+    icon: '#2563EB',
+    progressBar: '#22C55E', 
+    progressTrack: '#D1D5DB'
+  }
+};
+
+// --- Score Map ---
+const SCORE_MAP: Record<string, number> = {
+  "Never": 0,
+  "No, never": 0,
+  "Not at all": 0,
+  "No": 0, 
+
+  "Rarely": 25,
+  "Occasionally": 25,
+  "A little": 25,
+  "Slightly": 25,
+
+  "Sometimes": 50,
+
+  "Often": 75,
+  "Frequently": 75,
+  "Very much": 75,
+  "Yes, quite a bit": 75,
+
+  "Always": 100,
+  "Extremely": 100,
+  "Intensely": 100
+};
+
 interface AppState {
   currentScreen: Screen;
   setScreen: (screen: Screen) => void;
   
+  // Theme State
+  theme: Theme;
+  determineTheme: () => void;
+
   // Accessibility State
   isTTSEnabled: boolean;
   toggleTTS: () => void;
@@ -52,19 +169,40 @@ interface AppState {
     adhd: number;
     asd: number;
     dyslexia: number;
+    dyspraxia: number;
+    dyscalculia: number;
   };
 }
-
-// Helper to calculate score percentage
-const calcPct = (current: number, max: number) => {
-  if (max === 0) return 0;
-  return Math.round((current / max) * 100);
-};
 
 export const useStore = create<AppState>((set, get) => ({
   currentScreen: 'login',
   setScreen: (screen) => set({ currentScreen: screen }),
   
+  // Default to ADHD theme initially
+  theme: THEMES.ADHD,
+
+  determineTheme: () => {
+    const scores = get().getScores();
+    
+    const categories = [
+      { id: 'ADHD', score: scores.adhd },
+      { id: 'ASD', score: scores.asd },
+      { id: 'Dyslexia', score: scores.dyslexia },
+      { id: 'Dyspraxia', score: scores.dyspraxia }, 
+      { id: 'Dyscalculia', score: scores.dyscalculia }, 
+    ];
+
+    // Find highest score
+    const max = categories.reduce((prev, current) => (prev.score > current.score) ? prev : current);
+
+    if (max.score > 0 && THEMES[max.id]) {
+      set({ theme: THEMES[max.id] });
+    } else {
+      // Fallback
+      set({ theme: THEMES.ADHD });
+    }
+  },
+
   isTTSEnabled: false,
   toggleTTS: () => set((state) => {
     if (state.isTTSEnabled) {
@@ -86,6 +224,8 @@ export const useStore = create<AppState>((set, get) => ({
         currentScreen: 'dashboard', 
         isLoading: false 
       });
+      // trigger theme check if user already has data
+      get().determineTheme();
     } catch (err: any) {
       console.error("Login Error:", err);
       set({ error: err.message || 'Login failed', isLoading: false });
@@ -114,7 +254,8 @@ export const useStore = create<AppState>((set, get) => ({
     currentQuestionIndex: 0,
     error: null,
     isLogoutModalOpen: false,
-    questions: [] // Clear questions on logout if desired, or keep them cached
+    questions: [],
+    theme: THEMES.ADHD // Reset theme
   }),
 
   // Logout Modal
@@ -153,48 +294,68 @@ export const useStore = create<AppState>((set, get) => ({
     const sourceQuestions = questions;
     
     const totalQuestions = sourceQuestions.length;
-    // Default to a safe score object if no questions loaded
     if (totalQuestions === 0) {
-      return { total: 0, answersScore: 0, errorScore: 0, adhd: 0, asd: 0, dyslexia: 0 };
+      return { total: 0, answersScore: 0, errorScore: 0, adhd: 0, asd: 0, dyslexia: 0, dyspraxia: 0, dyscalculia: 0 };
     }
 
     const answeredCount = Object.keys(answers).length;
     
+    // Accumulators for scores
     let totalScoreRaw = 0;
-    // Categories
+    
     let adhdRaw = 0;
     let asdRaw = 0;
     let dyslexiaRaw = 0;
+    let dyspraxiaRaw = 0;
+    let dyscalculiaRaw = 0;
 
-    // Calculate max potential scores
-    // Note: If filter returns 0 items, we default to 1 to avoid division by zero in calcPct call, 
-    // although calcPct now handles max=0.
+    // Counts for max score calculation (denominator)
     const adhdCount = sourceQuestions.filter(q => q.category === 'ADHD').length;
     const asdCount = sourceQuestions.filter(q => q.category === 'ASD').length;
     const dyslexiaCount = sourceQuestions.filter(q => q.category === 'Dyslexia').length;
+    const dyspraxiaCount = sourceQuestions.filter(q => q.category === 'Dyspraxia').length;
+    const dyscalculiaCount = sourceQuestions.filter(q => q.category === 'Dyscalculia').length;
 
-    Object.entries(answers).forEach(([qIdStr, val]) => {
+    Object.entries(answers).forEach(([qIdStr, optionIdx]) => {
       const qId = parseInt(qIdStr);
-      totalScoreRaw += val;
-      
       const question = sourceQuestions.find(q => q.id === qId);
       
       if (question) {
-        if (question.category === 'ADHD') adhdRaw += val;
-        else if (question.category === 'ASD') asdRaw += val;
-        else if (question.category === 'Dyslexia') dyslexiaRaw += val;
+        // Fix: Explicitly cast optionIdx to number
+        const idx = optionIdx as number;
+        const optionText = question.options[idx];
+        // Lookup score from map, default to 0 if not found
+        const score = SCORE_MAP[optionText] ?? 0;
+        
+        totalScoreRaw += score;
+        
+        if (question.category === 'ADHD') adhdRaw += score;
+        else if (question.category === 'ASD') asdRaw += score;
+        else if (question.category === 'Dyslexia') dyslexiaRaw += score;
+        else if (question.category === 'Dyspraxia') dyspraxiaRaw += score;
+        else if (question.category === 'Dyscalculia') dyscalculiaRaw += score;
       }
     });
 
-    const maxTotal = totalQuestions * 3; 
-    
+    // Formula: (sum of scores for neurotype) / (number of questions * 100) * 100
+    // Simplified: sum / number of questions
+    const calculatePercentage = (sum: number, count: number) => {
+      if (count === 0) return 0;
+      return Math.round(sum / count);
+    };
+
     return {
-      total: calcPct(totalScoreRaw, maxTotal), 
-      answersScore: calcPct(answeredCount, totalQuestions), 
-      errorScore: 6, // Static logic for now as per original
-      adhd: calcPct(adhdRaw, adhdCount * 3),
-      asd: calcPct(asdRaw, asdCount * 3),
-      dyslexia: calcPct(dyslexiaRaw, dyslexiaCount * 3),
+      // Total score percentage across the entire quiz
+      total: calculatePercentage(totalScoreRaw, totalQuestions),
+      // Completion percentage
+      answersScore: Math.round((answeredCount / totalQuestions) * 100), 
+      // Static error score
+      errorScore: 6, 
+      adhd: calculatePercentage(adhdRaw, adhdCount),
+      asd: calculatePercentage(asdRaw, asdCount),
+      dyslexia: calculatePercentage(dyslexiaRaw, dyslexiaCount),
+      dyspraxia: calculatePercentage(dyspraxiaRaw, dyspraxiaCount),
+      dyscalculia: calculatePercentage(dyscalculiaRaw, dyscalculiaCount),
     };
   }
 }));
