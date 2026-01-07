@@ -18,19 +18,23 @@ interface Lesson {
 }
 
 export const MyLessons: React.FC = () => {
-   const { setScreen, isTTSEnabled, googleAccessToken } = useStore();
+   const { setScreen, isTTSEnabled, googleAccessToken, lessonSearchQuery, setLessonSearchQuery, startCourse, activeCourse } = useStore();
    const [query, setQuery] = useState('');
    const [videos, setVideos] = useState<Lesson[]>([]);
    const [selectedVideo, setSelectedVideo] = useState<Lesson | null>(null);
    const [isLoading, setIsLoading] = useState(false);
 
-   // Initial load
+   // Initial load and Auto Search
    useEffect(() => {
-      // Optional: Load some default interesting topics if empty
-      if (videos.length === 0) {
+      if (lessonSearchQuery) {
+         setQuery(lessonSearchQuery);
+         handleSearchInternal(lessonSearchQuery);
+         // Clear it so it doesn't re-trigger unnecessarily if we navigate back and forth without intent
+         setLessonSearchQuery('');
+      } else if (videos.length === 0) {
          handleSearchInternal("Science Technology");
       }
-   }, []);
+   }, [lessonSearchQuery]);
 
    const handleSearchInternal = async (searchQuery: string) => {
       if (!searchQuery.trim()) return;
@@ -110,6 +114,25 @@ export const MyLessons: React.FC = () => {
       setSelectedVideo(video);
       speak(`Selected lesson: ${video.title}`, isTTSEnabled);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+   };
+
+   const handleStartThisCourse = () => {
+      if (!selectedVideo) return;
+
+      // Start course in store
+      startCourse({
+         id: selectedVideo.id,
+         title: selectedVideo.title,
+         thumbnail: selectedVideo.thumbnail,
+         channelTitle: selectedVideo.channelTitle,
+         progress: 0,
+         totalModules: 10, // Mock data for now
+         completedModules: 0,
+         startedAt: new Date().toISOString()
+      });
+
+      speak("Course started. Added to your dashboard.", isTTSEnabled);
+      setScreen('dashboard');
    };
 
    const renderTimeline = () => (
@@ -247,8 +270,19 @@ export const MyLessons: React.FC = () => {
          ) : (
             /* VIEW 2: Detail View */
             <div className="animate-in fade-in slide-in-from-right-8 duration-500">
-               <h1 className="text-3xl md:text-4xl font-bold text-black mb-2 leading-tight">{selectedVideo.title}</h1>
-               <p className="text-gray-500 text-lg mb-8 max-w-3xl line-clamp-2">{selectedVideo.description}</p>
+               <div className="flex justify-between items-start mb-6">
+                  <div>
+                     <h1 className="text-3xl md:text-4xl font-bold text-black mb-2 leading-tight">{selectedVideo.title}</h1>
+                     <p className="text-gray-500 text-lg max-w-3xl line-clamp-2">{selectedVideo.description}</p>
+                  </div>
+                  {/* START COURSE BUTTON */}
+                  <Button
+                     onPress={handleStartThisCourse}
+                     className="!bg-[#007bff] hover:!bg-blue-600 !px-8 !py-4 !rounded-full text-lg shadow-xl shadow-blue-500/30 whitespace-nowrap"
+                  >
+                     Start This Course <Play className="ml-2 w-5 h-5 fill-white" />
+                  </Button>
+               </div>
 
                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
 

@@ -8,6 +8,7 @@ const authRoutes = require('./routes/auth');
 const questionRoutes = require('./routes/questionRoutes');
 const chatRoutes = require('./routes/chat');
 const youtubeRoutes = require('./routes/youtube');
+const statsRoutes = require('./routes/stats');
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/questions', questionRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/youtube', youtubeRoutes);
+app.use('/api/stats', statsRoutes);
 
 const PORT = process.env.PORT || 5000;
 

@@ -13,6 +13,28 @@ interface Question {
   options: string[];
 }
 
+export interface DashboardStats {
+  overallProgress: number;
+  completedTasks: number;
+  studyTimeHours: number;
+  studyTimeMinutes: number;
+  focusScore: number;
+  activeModules: number;
+  learningStreak: number;
+  avgFocusTime: number;
+}
+
+export interface ActiveCourse {
+  id: string;
+  title: string;
+  progress: number;
+  thumbnail: string;
+  channelTitle: string;
+  totalModules: number;
+  completedModules: number;
+  startedAt: string;
+}
+
 // --- Theme Definitions ---
 export interface Theme {
   name: string;
@@ -30,14 +52,14 @@ export interface Theme {
 const THEMES: Record<string, Theme> = {
   ADHD: {
     name: 'ADHD',
-    mainBg: '#F9FAFB', 
-    sidebarBg: '#EEF2FF', 
+    mainBg: '#F9FAFB',
+    sidebarBg: '#EEF2FF',
     cardBg: '#FFFFFF',
-    primaryText: '#111827', 
+    primaryText: '#111827',
     secondaryText: '#4B5563',
-    highlight: '#2563EB', 
+    highlight: '#2563EB',
     icon: '#2563EB',
-    progressBar: '#22C55E', 
+    progressBar: '#22C55E',
     progressTrack: '#D1D5DB'
   },
   ASD: {
@@ -47,19 +69,19 @@ const THEMES: Record<string, Theme> = {
     cardBg: '#FFFFFF',
     primaryText: '#0F172A',
     secondaryText: '#475569',
-    highlight: '#0D9488', 
+    highlight: '#0D9488',
     icon: '#0D9488',
     progressBar: '#14B8A6',
     progressTrack: '#D1D5DB'
   },
   Dyslexia: {
     name: 'Dyslexia',
-    mainBg: '#FDFCF7', 
+    mainBg: '#FDFCF7',
     sidebarBg: '#F3EAD7',
     cardBg: '#FFFDF8',
     primaryText: '#2B2B2B',
     secondaryText: '#5B5B5B',
-    highlight: '#8B5E34', 
+    highlight: '#8B5E34',
     icon: '#8B5E34',
     progressBar: '#C0841D',
     progressTrack: '#D1D5DB'
@@ -83,21 +105,21 @@ const THEMES: Record<string, Theme> = {
     cardBg: '#FFFFFF',
     primaryText: '#1F1235',
     secondaryText: '#5B4B8A',
-    highlight: '#7C3AED', 
+    highlight: '#7C3AED',
     icon: '#7C3AED',
     progressBar: '#A855F7',
     progressTrack: '#D1D5DB'
   },
   General: {
     name: 'General',
-    mainBg: '#F9FAFB', 
-    sidebarBg: '#EEF2FF', 
+    mainBg: '#F9FAFB',
+    sidebarBg: '#EEF2FF',
     cardBg: '#FFFFFF',
-    primaryText: '#111827', 
+    primaryText: '#111827',
     secondaryText: '#4B5563',
-    highlight: '#2563EB', 
+    highlight: '#2563EB',
     icon: '#2563EB',
-    progressBar: '#22C55E', 
+    progressBar: '#22C55E',
     progressTrack: '#D1D5DB'
   }
 };
@@ -107,7 +129,7 @@ const SCORE_MAP: Record<string, number> = {
   "Never": 0,
   "No, never": 0,
   "Not at all": 0,
-  "No": 0, 
+  "No": 0,
 
   "Rarely": 25,
   "Occasionally": 25,
@@ -129,7 +151,7 @@ const SCORE_MAP: Record<string, number> = {
 interface AppState {
   currentScreen: Screen;
   setScreen: (screen: Screen) => void;
-  
+
   // Theme State
   theme: Theme;
   determineTheme: () => void;
@@ -138,7 +160,7 @@ interface AppState {
   // Accessibility State
   isTTSEnabled: boolean;
   toggleTTS: () => void;
-  
+
   // Auth State
   user: { name: string; email: string; neuroType?: string } | null;
   googleAccessToken: string | null; // Storing the token for YouTube
@@ -158,6 +180,16 @@ interface AppState {
   isChatWidgetOpen: boolean;
   toggleChatWidget: () => void;
 
+  // Dashboard Stats
+  dashboardStats: DashboardStats;
+  fetchDashboardStats: () => Promise<void>;
+
+  // Course & Learning Path State
+  activeCourse: ActiveCourse | null;
+  startCourse: (course: ActiveCourse) => void;
+  lessonSearchQuery: string;
+  setLessonSearchQuery: (query: string) => void;
+
   // Quiz State
   questions: Question[];
   fetchQuestions: () => Promise<void>;
@@ -167,7 +199,7 @@ interface AppState {
   nextQuestion: () => void;
   prevQuestion: () => void;
   resetQuiz: () => void;
-  
+
   // Computed Scores
   getScores: () => {
     total: number;
@@ -184,19 +216,19 @@ interface AppState {
 export const useStore = create<AppState>((set, get) => ({
   currentScreen: 'login',
   setScreen: (screen) => set({ currentScreen: screen }),
-  
+
   // Default to ADHD theme initially
   theme: THEMES.ADHD,
 
   determineTheme: () => {
     const scores = get().getScores();
-    
+
     const categories = [
       { id: 'ADHD', score: scores.adhd },
       { id: 'ASD', score: scores.asd },
       { id: 'Dyslexia', score: scores.dyslexia },
-      { id: 'Dyspraxia', score: scores.dyspraxia }, 
-      { id: 'Dyscalculia', score: scores.dyscalculia }, 
+      { id: 'Dyspraxia', score: scores.dyspraxia },
+      { id: 'Dyscalculia', score: scores.dyscalculia },
     ];
 
     // Find highest score
@@ -209,8 +241,8 @@ export const useStore = create<AppState>((set, get) => ({
       // Save result to backend
       get().saveNeuroType(max.id);
     } else {
-        // Fallback default save if nothing significant
-        get().saveNeuroType('General');
+      // Fallback default save if nothing significant
+      get().saveNeuroType('General');
     }
 
     set({ theme: selectedTheme });
@@ -219,13 +251,13 @@ export const useStore = create<AppState>((set, get) => ({
   saveNeuroType: async (neuroType: string) => {
     const user = get().user;
     if (user) {
-        try {
-            await api.updateNeuroType(user.email, neuroType);
-            // Update local user state
-            set({ user: { ...user, neuroType } });
-        } catch (err) {
-            console.error("Failed to save neuroType preference", err);
-        }
+      try {
+        await api.updateNeuroType(user.email, neuroType);
+        // Update local user state
+        set({ user: { ...user, neuroType } });
+      } catch (err) {
+        console.error("Failed to save neuroType preference", err);
+      }
     }
   },
 
@@ -246,7 +278,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await api.login(email, password);
-      
+
       // Determine theme from saved user preference
       let storedTheme = THEMES.ADHD;
       if (data.user.neuroType && THEMES[data.user.neuroType]) {
@@ -255,13 +287,14 @@ export const useStore = create<AppState>((set, get) => ({
         storedTheme = THEMES.General;
       }
 
-      set({ 
-        user: data.user, 
-        currentScreen: 'dashboard', 
+      set({
+        user: data.user,
+        currentScreen: 'dashboard',
         isLoading: false,
-        theme: storedTheme 
+        theme: storedTheme
       });
-      
+      get().fetchDashboardStats();
+
     } catch (err: any) {
       console.error("Login Error:", err);
       set({ error: err.message || 'Login failed', isLoading: false });
@@ -272,9 +305,9 @@ export const useStore = create<AppState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await api.signup(name, email, password);
-      set({ 
-        user: data.user, 
-        currentScreen: 'welcome', 
+      set({
+        user: data.user,
+        currentScreen: 'welcome',
         isLoading: false,
         theme: THEMES.General // Default for new user
       });
@@ -291,9 +324,9 @@ export const useStore = create<AppState>((set, get) => ({
       const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      
+
       if (!userInfoResponse.ok) throw new Error("Failed to fetch Google User Info");
-      
+
       const googleUser = await userInfoResponse.json();
 
       // 2. Here you would typically call your backend to create/login the user
@@ -304,13 +337,14 @@ export const useStore = create<AppState>((set, get) => ({
         neuroType: 'General'
       };
 
-      set({ 
+      set({
         user: appUser,
         googleAccessToken: accessToken,
         currentScreen: 'dashboard',
         isLoading: false,
         theme: THEMES.General
       });
+      get().fetchDashboardStats();
 
     } catch (err: any) {
       console.error("Google Login Error:", err);
@@ -327,7 +361,8 @@ export const useStore = create<AppState>((set, get) => ({
     error: null,
     isLogoutModalOpen: false,
     questions: [],
-    theme: THEMES.ADHD // Reset theme
+    theme: THEMES.ADHD,
+    activeCourse: null
   }),
 
   // Logout Modal
@@ -338,6 +373,43 @@ export const useStore = create<AppState>((set, get) => ({
   // Chat Widget
   isChatWidgetOpen: false,
   toggleChatWidget: () => set((state) => ({ isChatWidgetOpen: !state.isChatWidgetOpen })),
+
+  // Dashboard Stats
+  dashboardStats: {
+    overallProgress: 0,
+    completedTasks: 0,
+    studyTimeHours: 0,
+    studyTimeMinutes: 0,
+    focusScore: 0,
+    activeModules: 0,
+    learningStreak: 0,
+    avgFocusTime: 0
+  },
+  fetchDashboardStats: async () => {
+    const user = get().user;
+    if (!user) return;
+    try {
+      const stats = await api.getDashboardStats(user.email);
+      set({ dashboardStats: stats });
+    } catch (err) {
+      console.error("Failed to fetch dashboard stats", err);
+    }
+  },
+
+  // Active Course Logic
+  activeCourse: null,
+  lessonSearchQuery: '',
+  setLessonSearchQuery: (query) => set({ lessonSearchQuery: query }),
+  startCourse: (course) => set((state) => {
+    // Also update dashboard stats locally for immediate feedback
+    return {
+      activeCourse: course,
+      dashboardStats: {
+        ...state.dashboardStats,
+        activeModules: state.dashboardStats.activeModules + 1
+      }
+    };
+  }),
 
   // Quiz Logic
   questions: [],
@@ -368,17 +440,17 @@ export const useStore = create<AppState>((set, get) => ({
   getScores: () => {
     const { answers, questions } = get();
     const sourceQuestions = questions;
-    
+
     const totalQuestions = sourceQuestions.length;
     if (totalQuestions === 0) {
       return { total: 0, answersScore: 0, errorScore: 0, adhd: 0, asd: 0, dyslexia: 0, dyspraxia: 0, dyscalculia: 0 };
     }
 
     const answeredCount = Object.keys(answers).length;
-    
+
     // Accumulators for scores
     let totalScoreRaw = 0;
-    
+
     let adhdRaw = 0;
     let asdRaw = 0;
     let dyslexiaRaw = 0;
@@ -395,16 +467,16 @@ export const useStore = create<AppState>((set, get) => ({
     Object.entries(answers).forEach(([qIdStr, optionIdx]) => {
       const qId = parseInt(qIdStr);
       const question = sourceQuestions.find(q => q.id === qId);
-      
+
       if (question) {
         // Fix: Explicitly cast optionIdx to number
         const idx = optionIdx as number;
         const optionText = question.options[idx];
         // Lookup score from map, default to 0 if not found
         const score = SCORE_MAP[optionText] ?? 0;
-        
+
         totalScoreRaw += score;
-        
+
         if (question.category === 'ADHD') adhdRaw += score;
         else if (question.category === 'ASD') asdRaw += score;
         else if (question.category === 'Dyslexia') dyslexiaRaw += score;
@@ -424,9 +496,9 @@ export const useStore = create<AppState>((set, get) => ({
       // Total score percentage across the entire quiz
       total: calculatePercentage(totalScoreRaw, totalQuestions),
       // Completion percentage
-      answersScore: Math.round((answeredCount / totalQuestions) * 100), 
+      answersScore: Math.round((answeredCount / totalQuestions) * 100),
       // Static error score
-      errorScore: 6, 
+      errorScore: 6,
       adhd: calculatePercentage(adhdRaw, adhdCount),
       asd: calculatePercentage(asdRaw, asdCount),
       dyslexia: calculatePercentage(dyslexiaRaw, dyslexiaCount),

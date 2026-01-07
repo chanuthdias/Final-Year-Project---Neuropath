@@ -55,18 +55,18 @@ export const api = {
   // Update User Neuro Type
   updateNeuroType: async (email: string, neuroType: string): Promise<any> => {
     try {
-        const response = await fetch(`${API_URL}/auth/update-neurotype`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, neuroType }),
-        });
+      const response = await fetch(`${API_URL}/auth/update-neurotype`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, neuroType }),
+      });
 
-        if (!response.ok) {
-            throw new Error('Failed to update neuro type');
-        }
-        return await response.json();
+      if (!response.ok) {
+        throw new Error('Failed to update neuro type');
+      }
+      return await response.json();
     } catch (error) {
-        throw error;
+      throw error;
     }
   },
 
@@ -104,5 +104,43 @@ export const api = {
     } catch (error) {
       throw error;
     }
+  },
+
+  // Get User Dashboard Statistics
+  getDashboardStats: async (email: string): Promise<any> => {
+    try {
+      const response = await fetch(`${API_URL}/stats?email=${encodeURIComponent(email)}`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch dashboard stats');
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error("Stats Error", error);
+      // Fallback to avoid crashing UI if backend is unreachable
+      return {
+        overallProgress: 0,
+        completedTasks: 0,
+        studyTimeHours: 0,
+        studyTimeMinutes: 0,
+        focusScore: 0,
+        activeModules: 0,
+        learningStreak: 0,
+        avgFocusTime: 0
+      };
+    }
+  },
+  
+  updateStudyTime: async (email: string, minutes: number) => {
+    await fetch(`${API_URL}/stats/study-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, minutes })
+    });
   }
+
 };
