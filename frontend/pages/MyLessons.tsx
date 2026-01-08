@@ -18,35 +18,89 @@ interface Lesson {
 }
 
 export const MyLessons: React.FC = () => {
-   const { setScreen, isTTSEnabled, googleAccessToken, lessonSearchQuery, setLessonSearchQuery, startCourse, activeCourse } = useStore();
+   const {
+      setScreen,
+      isTTSEnabled,
+      googleAccessToken,
+      lessonSearchQuery,
+      setLessonSearchQuery,
+      startCourse,
+      activeCourse,
+      selectedSubjects,
+      extraLearningComments
+   } = useStore();
+
    const [query, setQuery] = useState('');
    const [videos, setVideos] = useState<Lesson[]>([]);
    const [selectedVideo, setSelectedVideo] = useState<Lesson | null>(null);
    const [isLoading, setIsLoading] = useState(false);
 
-   // Initial load and Auto Search
+   // Check if we are "Resuming" an active course
    useEffect(() => {
+      if (activeCourse) {
+         // Mocking the "Video object" from the activeCourse data to show the Detail View
+         const videoFromStore: Lesson = {
+            id: activeCourse.id,
+            title: activeCourse.title,
+            description: "Continue where you left off...",
+            thumbnail: activeCourse.thumbnail,
+            channelTitle: activeCourse.channelTitle,
+            publishTime: new Date(activeCourse.startedAt).getFullYear().toString()
+         };
+         setSelectedVideo(videoFromStore);
+      }
+   }, [activeCourse]);
+
+   // Initial Auto Search Logic
+   useEffect(() => {
+      // 1. If we have a specific search query passed (e.g. from Dashboard module click), use it
       if (lessonSearchQuery) {
          setQuery(lessonSearchQuery);
          handleSearchInternal(lessonSearchQuery);
-         // Clear it so it doesn't re-trigger unnecessarily if we navigate back and forth without intent
          setLessonSearchQuery('');
-      } else if (videos.length === 0) {
-         handleSearchInternal("Science Technology");
+         return;
       }
-   }, [lessonSearchQuery]);
+
+      // 2. If we have selected subjects/comments (from Dashboard Start Path), construct a query
+      if (selectedSubjects.length > 0 || extraLearningComments) {
+         let constructedQuery = "";
+
+         // Prioritize specific comments
+         if (extraLearningComments) {
+            constructedQuery += extraLearningComments + " ";
+         }
+
+         // Add first 2 selected subjects to avoid query being too long/confusing
+         if (selectedSubjects.length > 0) {
+            constructedQuery += selectedSubjects.slice(0, 2).join(" ") + " ";
+         }
+
+         // Add context
+         constructedQuery += "course tutorial";
+
+         setQuery(constructedQuery.trim());
+         handleSearchInternal(constructedQuery.trim());
+         return;
+      }
+
+      // 3. Fallback default if nothing is selected and no video is active
+      if (videos.length === 0 && !activeCourse) {
+         handleSearchInternal("Science Technology Education");
+      }
+   }, [lessonSearchQuery, selectedSubjects, extraLearningComments]);
 
    const handleSearchInternal = async (searchQuery: string) => {
       if (!searchQuery.trim()) return;
       setIsLoading(true);
-      setSelectedVideo(null);
+      // Don't clear selectedVideo if we are just searching in background, 
+      // but here we usually search to find videos to select.
+      if (!activeCourse) setSelectedVideo(null);
+
       try {
          let results = [];
 
-         // STRATEGY: Use Client-side Google Token if logged in with Google,
-         // otherwise fallback to backend proxy.
          if (googleAccessToken) {
-            const q = encodeURIComponent(`${searchQuery} course tutorial education`);
+            const q = encodeURIComponent(`${searchQuery}`);
             const response = await fetch(
                `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=9&q=${q}&type=video`,
                {
@@ -58,7 +112,6 @@ export const MyLessons: React.FC = () => {
             );
 
             if (!response.ok) {
-               // If client call fails (e.g. token expired), fallback to backend
                console.warn("Client side fetch failed, falling back to backend");
                results = await api.searchYouTube(searchQuery);
             } else {
@@ -73,32 +126,13 @@ export const MyLessons: React.FC = () => {
                }));
             }
          } else {
-            // No Google Token, use Backend Proxy
             results = await api.searchYouTube(searchQuery);
          }
 
          setVideos(results);
       } catch (error) {
          console.error("Failed to search videos", error);
-         // Fallback mock data if API fails in demo environment without key
-         setVideos([
-            {
-               id: "dQw4w9WgXcQ",
-               title: "Introduction to Advanced Algorithms",
-               description: "A comprehensive guide to understanding complex algorithmic structures.",
-               thumbnail: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
-               channelTitle: "TechEdu",
-               publishTime: "2024-01-01"
-            },
-            {
-               id: "kjBvQWHk_KI",
-               title: "Neuroscience 101: The Brain",
-               description: "Learn about the fundamental workings of the human brain.",
-               thumbnail: "https://i.ytimg.com/vi/kjBvQWHk_KI/hqdefault.jpg",
-               channelTitle: "BrainScience",
-               publishTime: "2024-02-15"
-            }
-         ]);
+         setVideos([]);
       } finally {
          setIsLoading(false);
       }
@@ -119,20 +153,21 @@ export const MyLessons: React.FC = () => {
    const handleStartThisCourse = () => {
       if (!selectedVideo) return;
 
-      // Start course in store
+      // Start course in store (adds to history and sets as active)
       startCourse({
          id: selectedVideo.id,
          title: selectedVideo.title,
          thumbnail: selectedVideo.thumbnail,
          channelTitle: selectedVideo.channelTitle,
          progress: 0,
-         totalModules: 10, // Mock data for now
+         totalModules: 10, // Mock data
          completedModules: 0,
          startedAt: new Date().toISOString()
       });
 
-      speak("Course started. Added to your dashboard.", isTTSEnabled);
-      setScreen('dashboard');
+      speak("Course started. Added to your learning path.", isTTSEnabled);
+      // Stay on this page or go to dashboard? 
+      // Usually stay to watch.
    };
 
    const renderTimeline = () => (
@@ -140,7 +175,6 @@ export const MyLessons: React.FC = () => {
          <div className="absolute top-4 left-0 right-0 h-1 bg-green-500 z-0"></div>
          <div className="absolute top-4 right-0 w-1/3 h-1 bg-[#007bff] z-0"></div>
 
-         {/* Step 1 */}
          <div className="relative z-10 flex flex-col items-center w-1/4">
             <div className="w-8 h-8 bg-green-500 rounded-full border-4 border-[#e5e5e5] mb-2"></div>
             <div className="bg-[#dbdbdb] p-4 rounded-xl text-center w-full shadow-sm">
@@ -149,7 +183,6 @@ export const MyLessons: React.FC = () => {
             </div>
          </div>
 
-         {/* Step 2 */}
          <div className="relative z-10 flex flex-col items-center w-1/4">
             <div className="w-8 h-8 bg-green-500 rounded-full border-4 border-[#e5e5e5] mb-2"></div>
             <div className="bg-[#dbdbdb] p-4 rounded-xl text-center w-full shadow-sm mt-12">
@@ -158,7 +191,6 @@ export const MyLessons: React.FC = () => {
             </div>
          </div>
 
-         {/* Step 3 */}
          <div className="relative z-10 flex flex-col items-center w-1/4">
             <div className="w-8 h-8 bg-green-500 rounded-full border-4 border-[#e5e5e5] mb-2"></div>
             <div className="bg-[#dbdbdb] p-4 rounded-xl text-center w-full shadow-sm">
@@ -167,7 +199,6 @@ export const MyLessons: React.FC = () => {
             </div>
          </div>
 
-         {/* Step 4 */}
          <div className="relative z-10 flex flex-col items-center w-1/4">
             <div className="w-8 h-8 bg-[#007bff] rounded-full border-4 border-[#e5e5e5] mb-2"></div>
             <div className="bg-[#dbdbdb] p-4 rounded-xl text-center w-full shadow-sm mt-12">
@@ -182,19 +213,21 @@ export const MyLessons: React.FC = () => {
       <DashboardLayout>
          {/* Breadcrumb / Back Navigation */}
          <div className="flex items-center gap-4 mb-6 cursor-pointer" onClick={() => {
-            if (selectedVideo) setSelectedVideo(null);
+            if (selectedVideo && !activeCourse) setSelectedVideo(null); // Go back to search if not locked in active course
             else setScreen('dashboard');
          }}>
             <ArrowLeft className="text-black w-6 h-6" />
-            <span className="font-bold text-lg">{selectedVideo ? 'Back to Search' : 'Back to Dashboard'}</span>
+            <span className="font-bold text-lg">
+               {selectedVideo && !activeCourse ? 'Back to Search' : 'Back to Dashboard'}
+            </span>
          </div>
 
          {/* VIEW 1: Search & Results */}
          {!selectedVideo ? (
             <div className="max-w-6xl mx-auto w-full">
                <div className="text-center mb-10">
-                  <h1 className="text-4xl font-bold text-black mb-3">What do you want to learn today?</h1>
-                  <p className="text-gray-500 text-lg">Discover curated educational content tailored to your path.</p>
+                  <h1 className="text-4xl font-bold text-black mb-3">Your Personalized Library</h1>
+                  <p className="text-gray-500 text-lg">Curated content based on your selected subjects and interests.</p>
                </div>
 
                <form onSubmit={handleSearch} className="max-w-2xl mx-auto mb-12 relative">
@@ -203,7 +236,7 @@ export const MyLessons: React.FC = () => {
                         type="text"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="e.g. Python for Beginners, Data Structures, Art History..."
+                        placeholder="Search for lessons..."
                         className="w-full bg-white border-2 border-gray-200 rounded-full py-4 pl-14 pr-32 text-lg outline-none focus:border-[#007bff] focus:ring-4 focus:ring-blue-100 transition-all shadow-lg shadow-blue-500/10"
                      />
                      <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 w-6 h-6" />
@@ -275,13 +308,15 @@ export const MyLessons: React.FC = () => {
                      <h1 className="text-3xl md:text-4xl font-bold text-black mb-2 leading-tight">{selectedVideo.title}</h1>
                      <p className="text-gray-500 text-lg max-w-3xl line-clamp-2">{selectedVideo.description}</p>
                   </div>
-                  {/* START COURSE BUTTON */}
-                  <Button
-                     onPress={handleStartThisCourse}
-                     className="!bg-[#007bff] hover:!bg-blue-600 !px-8 !py-4 !rounded-full text-lg shadow-xl shadow-blue-500/30 whitespace-nowrap"
-                  >
-                     Start This Course <Play className="ml-2 w-5 h-5 fill-white" />
-                  </Button>
+                  {/* START COURSE BUTTON - Only show if not already active */}
+                  {activeCourse?.id !== selectedVideo.id && (
+                     <Button
+                        onPress={handleStartThisCourse}
+                        className="!bg-[#007bff] hover:!bg-blue-600 !px-8 !py-4 !rounded-full text-lg shadow-xl shadow-blue-500/30 whitespace-nowrap"
+                     >
+                        Start This Course <Play className="ml-2 w-5 h-5 fill-white" />
+                     </Button>
+                  )}
                </div>
 
                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">

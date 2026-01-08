@@ -185,8 +185,16 @@ interface AppState {
   fetchDashboardStats: () => Promise<void>;
 
   // Course & Learning Path State
-  activeCourse: ActiveCourse | null;
+  selectedSubjects: string[];
+  extraLearningComments: string;
+  updateLearningPreferences: (subjects: string[], comments: string) => void;
+
+  activeCourse: ActiveCourse | null; // The one currently being watched/resumed
+  startedCourses: ActiveCourse[]; // List of all started courses
+
   startCourse: (course: ActiveCourse) => void;
+  resumeCourse: (courseId: string) => void; // Finds in history and sets as active
+
   lessonSearchQuery: string;
   setLessonSearchQuery: (query: string) => void;
 
@@ -329,8 +337,6 @@ export const useStore = create<AppState>((set, get) => ({
 
       const googleUser = await userInfoResponse.json();
 
-      // 2. Here you would typically call your backend to create/login the user
-      // For this demo, we'll simulate a successful backend interaction and map the google user
       const appUser = {
         name: googleUser.name,
         email: googleUser.email,
@@ -362,7 +368,10 @@ export const useStore = create<AppState>((set, get) => ({
     isLogoutModalOpen: false,
     questions: [],
     theme: THEMES.ADHD,
-    activeCourse: null
+    activeCourse: null,
+    startedCourses: [],
+    selectedSubjects: [],
+    extraLearningComments: ''
   }),
 
   // Logout Modal
@@ -396,19 +405,51 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
-  // Active Course Logic
+  // Course & Learning Path State
   activeCourse: null,
+  startedCourses: [],
+  selectedSubjects: [],
+  extraLearningComments: '',
   lessonSearchQuery: '',
+
   setLessonSearchQuery: (query) => set({ lessonSearchQuery: query }),
+
+  updateLearningPreferences: (subjects, comments) => set({
+    selectedSubjects: subjects,
+    extraLearningComments: comments
+  }),
+
   startCourse: (course) => set((state) => {
-    // Also update dashboard stats locally for immediate feedback
+    // Check if course already exists in startedCourses to avoid duplicates
+    const exists = state.startedCourses.find(c => c.id === course.id);
+    let newStartedCourses = state.startedCourses;
+
+    if (!exists) {
+      newStartedCourses = [course, ...state.startedCourses];
+    } else {
+      // Move to top if already exists
+      newStartedCourses = [course, ...state.startedCourses.filter(c => c.id !== course.id)];
+    }
+
     return {
       activeCourse: course,
+      startedCourses: newStartedCourses,
       dashboardStats: {
         ...state.dashboardStats,
-        activeModules: state.dashboardStats.activeModules + 1
+        activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules
       }
     };
+  }),
+
+  resumeCourse: (courseId) => set((state) => {
+    const course = state.startedCourses.find(c => c.id === courseId);
+    if (course) {
+      return {
+        activeCourse: course,
+        currentScreen: 'my-lessons'
+      };
+    }
+    return {};
   }),
 
   // Quiz Logic
@@ -485,19 +526,14 @@ export const useStore = create<AppState>((set, get) => ({
       }
     });
 
-    // Formula: (sum of scores for neurotype) / (number of questions * 100) * 100
-    // Simplified: sum / number of questions
     const calculatePercentage = (sum: number, count: number) => {
       if (count === 0) return 0;
       return Math.round(sum / count);
     };
 
     return {
-      // Total score percentage across the entire quiz
       total: calculatePercentage(totalScoreRaw, totalQuestions),
-      // Completion percentage
       answersScore: Math.round((answeredCount / totalQuestions) * 100),
-      // Static error score
       errorScore: 6,
       adhd: calculatePercentage(adhdRaw, adhdCount),
       asd: calculatePercentage(asdRaw, asdCount),

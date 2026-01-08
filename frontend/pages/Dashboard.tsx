@@ -12,7 +12,9 @@ import {
   Play,
   ArrowRight,
   X,
-  ChevronRight
+  ChevronRight,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 import { speak } from '../utils/speech';
 import { DashboardLayout } from '../components/DashboardLayout';
@@ -20,23 +22,43 @@ import { Button } from '../components/UI';
 import { SUBJECTS } from '../data/subjects';
 
 export const Dashboard: React.FC = () => {
-  const { user, isTTSEnabled, theme, dashboardStats, fetchDashboardStats, activeCourse, setLessonSearchQuery, setScreen } = useStore();
+  const {
+    user,
+    isTTSEnabled,
+    theme,
+    dashboardStats,
+    fetchDashboardStats,
+    activeCourse,
+    setScreen,
+    resumeCourse,
+    updateLearningPreferences
+  } = useStore();
+
   const [showSubjectModal, setShowSubjectModal] = useState(false);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<number[]>([]);
+  const [viewingSubjectId, setViewingSubjectId] = useState<number | null>(null); // For the right side preview
+  const [comments, setComments] = useState('');
 
   useEffect(() => {
     fetchDashboardStats();
   }, []);
 
-  const handleModuleClick = (subjectName: string, moduleName: string) => {
-    // Construct search query
-    const query = `${subjectName} ${moduleName}`;
-    setLessonSearchQuery(query);
+  const toggleCategory = (id: number) => {
+    setSelectedCategoryIds(prev =>
+      prev.includes(id) ? prev.filter(cid => cid !== id) : [...prev, id]
+    );
+  };
+
+  const handleStartPath = () => {
+    // Convert IDs to Subject Names for the store
+    const selectedNames = SUBJECTS.filter(s => selectedCategoryIds.includes(s.id)).map(s => s.name);
+
+    updateLearningPreferences(selectedNames, comments);
     setShowSubjectModal(false);
     setScreen('my-lessons');
   };
 
-  const activeSubject = SUBJECTS.find(s => s.id === selectedSubjectId);
+  const viewingSubject = SUBJECTS.find(s => s.id === viewingSubjectId);
 
   return (
     <DashboardLayout>
@@ -50,7 +72,6 @@ export const Dashboard: React.FC = () => {
 
       {/* Grid Layout */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-
         {/* Card 1: Overall Progress */}
         <div
           className="border border-white/50 rounded-2xl p-6 shadow-sm flex items-center justify-between relative overflow-hidden group hover:shadow-md transition-all"
@@ -122,7 +143,6 @@ export const Dashboard: React.FC = () => {
             <Zap className="text-yellow-500 w-6 h-6 fill-current" />
           </div>
         </div>
-
       </div>
 
       {/* Separator Line */}
@@ -130,7 +150,6 @@ export const Dashboard: React.FC = () => {
 
       {/* Second Row of Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-
         {/* Active Modules */}
         <div
           className="rounded-xl p-6 flex flex-col justify-between h-32 relative"
@@ -175,10 +194,9 @@ export const Dashboard: React.FC = () => {
             <div className="text-xs font-medium mt-1" style={{ color: theme.secondaryText }}>Per session</div>
           </div>
         </div>
-
       </div>
 
-      {/* Bottom Section - Conditional Rendering */}
+      {/* Bottom Section - Active Course or Start New */}
       {activeCourse ? (
         <div
           className="rounded-2xl p-8 border shadow-sm transition-all animate-in fade-in"
@@ -189,12 +207,12 @@ export const Dashboard: React.FC = () => {
               <h2 className="text-2xl font-bold" style={{ color: theme.primaryText }}>Continue Learning</h2>
               <p className="text-sm font-medium" style={{ color: theme.secondaryText }}>Pick up where you left off</p>
             </div>
-            <Button variant="outline" className="!rounded-full" onPress={() => setScreen('my-lessons')}>
-              Go to Course
+            <Button variant="outline" className="!rounded-full" onPress={() => resumeCourse(activeCourse.id)}>
+              Resume Course
             </Button>
           </div>
 
-          <div className="flex gap-6 items-center">
+          <div className="flex gap-6 items-center cursor-pointer" onClick={() => resumeCourse(activeCourse.id)}>
             <div className="w-32 h-20 rounded-xl overflow-hidden shadow-sm shrink-0">
               <img src={activeCourse.thumbnail} alt={activeCourse.title} className="w-full h-full object-cover" />
             </div>
@@ -229,7 +247,7 @@ export const Dashboard: React.FC = () => {
           </div>
           <div>
             <h2 className="text-2xl font-bold mb-2" style={{ color: theme.primaryText }}>Ready to start your journey?</h2>
-            <p className="text-gray-500 max-w-md mx-auto">Choose a subject from our curated list of 24 academic categories and begin your personalized learning path today.</p>
+            <p className="text-gray-500 max-w-md mx-auto">Choose topics from our curated list of 24 academic categories and begin your personalized learning path today.</p>
           </div>
           <Button
             className="!px-8 !py-4 text-lg !rounded-full shadow-lg hover:scale-105 transition-transform"
@@ -243,16 +261,16 @@ export const Dashboard: React.FC = () => {
       {/* Subject Selection Modal */}
       {showSubjectModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="bg-white rounded-[30px] w-full max-w-5xl h-[80vh] flex flex-col shadow-2xl relative overflow-hidden">
+          <div className="bg-white rounded-[30px] w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl relative overflow-hidden">
 
             {/* Header */}
             <div className="p-6 border-b flex justify-between items-center bg-gray-50">
               <div>
-                <h2 className="text-2xl font-bold text-gray-900">Select a Subject</h2>
-                <p className="text-gray-500 text-sm">Choose a category to explore modules</p>
+                <h2 className="text-2xl font-bold text-gray-900">Customize Your Learning Path</h2>
+                <p className="text-gray-500 text-sm">Select multiple categories and tell us what you want to learn.</p>
               </div>
               <button
-                onClick={() => { setShowSubjectModal(false); setSelectedSubjectId(null); }}
+                onClick={() => { setShowSubjectModal(false); setSelectedCategoryIds([]); setComments(''); }}
                 className="p-2 hover:bg-gray-200 rounded-full transition-colors"
               >
                 <X className="w-6 h-6 text-gray-500" />
@@ -261,58 +279,90 @@ export const Dashboard: React.FC = () => {
 
             {/* Content */}
             <div className="flex-1 flex overflow-hidden">
-              {/* Categories List */}
+              {/* Categories List (Selectable) */}
               <div className="w-1/3 border-r overflow-y-auto p-4 bg-gray-50/50">
                 <div className="space-y-2">
-                  {SUBJECTS.map((subject) => (
-                    <div
-                      key={subject.id}
-                      onClick={() => setSelectedSubjectId(subject.id)}
-                      className={`
-                                   p-4 rounded-xl cursor-pointer transition-all flex justify-between items-center
-                                   ${selectedSubjectId === subject.id
-                          ? 'bg-[#007bff] text-white shadow-md'
-                          : 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-100'}
-                                `}
-                    >
-                      <span className="font-bold">{subject.name}</span>
-                      {selectedSubjectId === subject.id && <ChevronRight className="w-5 h-5" />}
-                    </div>
-                  ))}
+                  {SUBJECTS.map((subject) => {
+                    const isSelected = selectedCategoryIds.includes(subject.id);
+                    return (
+                      <div
+                        key={subject.id}
+                        className={`
+                                     p-4 rounded-xl cursor-pointer transition-all flex justify-between items-center group
+                                     ${viewingSubjectId === subject.id ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-100'}
+                                     border hover:bg-gray-100
+                                  `}
+                        onClick={() => setViewingSubjectId(subject.id)}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            onClick={(e) => { e.stopPropagation(); toggleCategory(subject.id); }}
+                            className="cursor-pointer text-[#007bff]"
+                          >
+                            {isSelected ? <CheckSquare className="w-6 h-6" /> : <Square className="w-6 h-6 text-gray-300 hover:text-[#007bff]" />}
+                          </div>
+                          <span className={`font-bold ${isSelected ? 'text-[#007bff]' : 'text-gray-700'}`}>{subject.name}</span>
+                        </div>
+                        {viewingSubjectId === subject.id && <ChevronRight className="w-5 h-5 text-gray-400" />}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Modules Grid */}
-              <div className="w-2/3 p-8 overflow-y-auto bg-white">
-                {activeSubject ? (
-                  <div className="animate-in fade-in slide-in-from-right-4 duration-300">
-                    <h3 className="text-2xl font-bold text-[#007bff] mb-6 flex items-center gap-2">
-                      <BookOpen className="w-6 h-6" /> {activeSubject.name} Modules
-                    </h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {activeSubject.modules.map((module, idx) => (
-                        <div
-                          key={idx}
-                          onClick={() => handleModuleClick(activeSubject.name, module)}
-                          className="border border-gray-200 p-4 rounded-xl hover:border-[#007bff] hover:shadow-md cursor-pointer transition-all group bg-white"
-                        >
-                          <div className="flex justify-between items-start mb-2">
-                            <div className="bg-blue-50 text-[#007bff] text-xs font-bold px-2 py-1 rounded">Module {idx + 1}</div>
-                            <Play className="w-4 h-4 text-gray-300 group-hover:text-[#007bff] transition-colors" />
-                          </div>
-                          <h4 className="font-bold text-gray-800 group-hover:text-[#007bff] transition-colors">{module}</h4>
-                        </div>
-                      ))}
+              {/* Right Side: Preview Modules & Comments */}
+              <div className="w-2/3 flex flex-col h-full bg-white">
+
+                {/* Modules Preview (Scrollable) */}
+                <div className="flex-1 p-8 overflow-y-auto">
+                  {viewingSubject ? (
+                    <div className="animate-in fade-in slide-in-from-right-4 duration-300">
+                      <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <BookOpen className="w-5 h-5 text-[#007bff]" />
+                        Modules in {viewingSubject.name}
+                      </h3>
+                      <div className="flex flex-wrap gap-2 mb-6">
+                        {viewingSubject.modules.map((module, idx) => (
+                          <span key={idx} className="bg-gray-100 text-gray-600 px-3 py-1 rounded-full text-xs font-medium">
+                            {module}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <div className="h-full flex flex-col items-center justify-center text-gray-400">
-                    <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mb-4">
-                      <ArrowRight className="w-8 h-8" />
+                  ) : (
+                    <div className="h-40 flex items-center justify-center text-gray-400 border-2 border-dashed border-gray-200 rounded-2xl mb-6">
+                      <p>Click a category on the left to preview modules</p>
                     </div>
-                    <p className="text-lg">Select a category from the left to view modules</p>
+                  )}
+
+                  <hr className="my-6 border-gray-100" />
+
+                  {/* Additional Comments Section */}
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-800 mb-2">Extra Comments / Specific Topics</h3>
+                    <p className="text-sm text-gray-500 mb-3">Any specific areas you want to focus on? (e.g., "Focus on Geometry", "Python for Data Science")</p>
+                    <textarea
+                      className="w-full h-32 p-4 border-2 border-gray-200 rounded-xl focus:border-[#007bff] outline-none transition-colors resize-none"
+                      placeholder="I want to learn about..."
+                      value={comments}
+                      onChange={(e) => setComments(e.target.value)}
+                    />
                   </div>
-                )}
+                </div>
+
+                {/* Footer Action */}
+                <div className="p-6 border-t bg-gray-50 flex justify-between items-center">
+                  <div className="text-sm font-medium text-gray-500">
+                    {selectedCategoryIds.length} categories selected
+                  </div>
+                  <Button
+                    onPress={handleStartPath}
+                    isDisabled={selectedCategoryIds.length === 0}
+                    className="!px-8 !py-3 !rounded-full shadow-lg"
+                  >
+                    Generate Learning Path <ArrowRight className="ml-2 w-5 h-5" />
+                  </Button>
+                </div>
               </div>
             </div>
 
