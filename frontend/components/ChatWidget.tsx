@@ -1,9 +1,8 @@
-
 import React, { useState, useRef, useEffect } from 'react';
 import { useStore } from '../store';
 import { Bot, X, Send, RefreshCcw, Minimize2 } from 'lucide-react';
 import { speak } from '../utils/speech';
-import { MessageBubble } from './MessageBubble';
+import { MessageBubble, ChatAction } from './MessageBubble';
 
 interface Message {
   id: string;
@@ -44,7 +43,8 @@ export const ChatWidget: React.FC = () => {
     const userMsg: Message = { id: Date.now().toString(), role: 'user', text: text, timestamp };
 
     // ADHD Mode: Automatically append instructions
-    const isADHD = theme.name === 'ADHD' || accessibilitySettings.profile === 'adhd';
+    // Fix: use 'ADHD' instead of 'adhd' to match type definition
+    const isADHD = theme.name === 'ADHD' || accessibilitySettings.profile === 'ADHD';
     let promptForBackend = text;
     if (isADHD) {
       promptForBackend += " (Keep concise, under 100 words)";
@@ -107,8 +107,23 @@ export const ChatWidget: React.FC = () => {
     }
   };
 
-  const handleSimplify = (originalText: string) => {
-    handleSendMessage(`Simplify this: "${originalText.substring(0, 200)}..."`);
+  const handleAction = (action: ChatAction, text: string) => {
+    let prompt = "";
+    switch (action) {
+      case 'simplify':
+        prompt = "Simplify the previous answer like I'm 12 years old.";
+        break;
+      case 'shorter':
+        prompt = "Summarize the previous answer into bullet points.";
+        break;
+      case 'examples':
+        prompt = "Give me 3 real-world examples related to that.";
+        break;
+      case 'quiz':
+        prompt = "Quiz me on the previous topic with 3 questions.";
+        break;
+    }
+    if (prompt) handleSendMessage(prompt);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -158,7 +173,7 @@ export const ChatWidget: React.FC = () => {
               <MessageBubble
                 key={msg.id}
                 message={msg}
-                onSimplify={msg.role === 'model' ? handleSimplify : undefined}
+                onAction={msg.role === 'model' ? handleAction : undefined}
               />
             ))}
 

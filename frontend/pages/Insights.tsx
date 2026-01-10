@@ -1,10 +1,9 @@
-
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Image, FileText, Mic, ArrowUp, Edit, Trash2, Upload, HelpCircle, Plus, Bell, User as UserIcon, Maximize2, Minimize2, RefreshCcw, Eraser } from 'lucide-react';
+import { Search, Image, FileText, Mic, ArrowUp, Edit, Trash2, Upload, HelpCircle, Plus, Bell, User as UserIcon, Maximize2, Minimize2, RefreshCcw, Eraser, MessageSquare } from 'lucide-react';
 import { useStore } from '../store';
 import { Sidebar } from '../components/Sidebar';
 import { speak } from '../utils/speech';
-import { MessageBubble } from '../components/MessageBubble';
+import { MessageBubble, ChatAction } from '../components/MessageBubble';
 
 interface Message {
   id: string;
@@ -16,8 +15,6 @@ interface Message {
 export const Insights: React.FC = () => {
   const { user, isTTSEnabled, theme, accessibilitySettings } = useStore();
   const date = new Date();
-  const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-  const dateStr = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
   // Chat State
   const [messages, setMessages] = useState<Message[]>([]);
@@ -44,7 +41,8 @@ export const Insights: React.FC = () => {
     const userMsg: Message = { id: Date.now().toString(), role: 'user', text: text, timestamp };
 
     // ADHD Mode: Automatically append instructions to keep it short
-    const isADHD = theme.name === 'ADHD' || accessibilitySettings.profile === 'adhd';
+    // Fix: use 'ADHD' instead of 'adhd' to match type definition
+    const isADHD = theme.name === 'ADHD' || accessibilitySettings.profile === 'ADHD';
     let promptForBackend = text;
     if (isADHD) {
       promptForBackend += " (Note: Please keep your answer concise, under 150 words, and structure it with short paragraphs or bullet points for easier reading.)";
@@ -56,7 +54,7 @@ export const Insights: React.FC = () => {
       parts: [{ text: msg.text }]
     }));
 
-    // Add current message to payload with potential ADHD modifier
+    // Add current message to payload
     historyPayload.push({
       role: 'user',
       parts: [{ text: promptForBackend }]
@@ -115,9 +113,23 @@ export const Insights: React.FC = () => {
     }
   };
 
-  const handleSimplify = (originalText: string) => {
-    const prompt = `Can you rewrite the following explanation to be much shorter, simpler, and easier to understand? \n\n"${originalText.substring(0, 500)}..."`;
-    handleSendMessage(prompt);
+  const handleAction = (action: ChatAction, text: string) => {
+    let prompt = "";
+    switch (action) {
+      case 'simplify':
+        prompt = "Can you explain that again but simplify it like I'm 12 years old?";
+        break;
+      case 'shorter':
+        prompt = "Can you summarize that last answer into concise bullet points?";
+        break;
+      case 'examples':
+        prompt = "Can you give me 3 real-world examples related to that?";
+        break;
+      case 'quiz':
+        prompt = "Generate 3 multiple-choice questions based on the last answer to test my understanding.";
+        break;
+    }
+    if (prompt) handleSendMessage(prompt);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -139,21 +151,17 @@ export const Insights: React.FC = () => {
         {/* Inner Sidebar - Chat List (Hide in Focus Mode) */}
         {!isFocusMode && (
           <div className="w-80 bg-[#7fbaff] flex flex-col p-4 border-r border-blue-300 hidden xl:flex">
-            {/* Existing sidebar content */}
             <div
               className="flex items-center gap-2 mb-6 text-black font-bold text-lg px-2 cursor-pointer hover:opacity-80 transition-opacity"
               onClick={startNewChat}
               role="button"
               tabIndex={0}
-              aria-label="Start new chat"
             >
               <div className="w-6 h-6 bg-[#007bff] rounded-full flex items-center justify-center">
-                <div className="w-3 h-3 bg-white rounded-full relative">
-                  <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-[#007bff] rounded-full"></div>
-                </div>
+                <Plus className="w-4 h-4 text-white" />
               </div>
               New Chat
-              <Edit className="ml-auto w-5 h-5" />
+              <Edit className="ml-auto w-5 h-5 opacity-50" />
             </div>
 
             <div className="mb-6 relative">
@@ -165,19 +173,21 @@ export const Insights: React.FC = () => {
               />
             </div>
 
-            <div className="space-y-4 mb-8">
-              <div className="flex items-center gap-3 text-black font-medium cursor-pointer hover:bg-white/10 p-2 rounded">
-                <Image className="w-5 h-5" /> Images
-              </div>
-              <div className="flex items-center gap-3 text-black font-medium cursor-pointer hover:bg-white/10 p-2 rounded">
-                <FileText className="w-5 h-5" /> Documents
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto">
-              <div className="text-xs font-bold text-black/50 mb-2 uppercase">Recent</div>
-              <div className="py-2 px-2 text-sm font-medium text-black truncate bg-white/20 rounded cursor-pointer">
-                Current Session
+            <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+              <div className="text-xs font-bold text-black/50 mb-3 uppercase tracking-wider">Previous Questions</div>
+              <div className="space-y-2">
+                {messages.filter(m => m.role === 'user').slice().reverse().map((msg) => (
+                  <div key={msg.id} className="p-3 bg-white/20 hover:bg-white/30 rounded-lg cursor-pointer transition-colors group">
+                    <div className="flex items-center gap-2 text-black font-medium text-sm mb-1">
+                      <MessageSquare className="w-3.5 h-3.5 opacity-60" />
+                      <span className="truncate">{msg.text}</span>
+                    </div>
+                    <div className="text-[10px] text-black/50 pl-5.5">{msg.timestamp}</div>
+                  </div>
+                ))}
+                {messages.length === 0 && (
+                  <div className="text-sm text-black/40 italic p-2">No history yet...</div>
+                )}
               </div>
             </div>
           </div>
@@ -270,7 +280,7 @@ export const Insights: React.FC = () => {
                     <MessageBubble
                       key={msg.id}
                       message={msg}
-                      onSimplify={msg.role === 'model' ? handleSimplify : undefined}
+                      onAction={msg.role === 'model' ? handleAction : undefined}
                     />
                   ))}
 

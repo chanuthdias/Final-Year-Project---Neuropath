@@ -4,8 +4,8 @@ const { GoogleGenAI } = require("@google/genai");
 const router = express.Router();
 
 // Initialize the client with the server-side API key
-// Updated to use GEMINI_API_KEY to match your .env configuration
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+// Updated to use process.env.API_KEY to match strict guidelines
+const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
 router.post('/', async (req, res) => {
     const { contents } = req.body;
@@ -26,7 +26,7 @@ router.post('/', async (req, res) => {
         });
 
         for await (const chunk of responseStream) {
-            // chunk.text() returns the string content of the chunk
+            // chunk.text contains the string content of the chunk
             const text = chunk.text;
             if (text) {
                 res.write(text);

@@ -8,7 +8,8 @@ import {
   BookOpen,
   Book,
   Settings,
-  LogOut
+  LogOut,
+  Info
 } from 'lucide-react';
 import { useStore } from '../store';
 
@@ -19,8 +20,8 @@ export const Sidebar: React.FC = () => {
     const active = currentScreen === screen;
 
     // Define colors based on whether it is a destructive action (like Logout)
-    const baseColor = isDestructive ? 'rgba(255, 0, 0, 0.7)' : theme.secondaryText; // red-500 with 0.7 opacity
-    const hoverTextColor = isDestructive ? '#ff0000ff' : theme.highlight; // red-800 (dark red)
+    const baseColor = isDestructive ? 'rgba(239, 68, 68, 0.7)' : theme.secondaryText; // red-500 with 0.7 opacity
+    const hoverTextColor = isDestructive ? '#991B1B' : theme.highlight; // red-800 (dark red)
     const hoverBgColor = isDestructive ? 'rgba(254, 242, 242, 1)' : theme.highlight + '10'; // red-50 or theme highlight light
 
     return (
@@ -86,6 +87,13 @@ export const Sidebar: React.FC = () => {
           <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Library</div>
           <div className="flex flex-col gap-1">
             <SidebarItem icon={Book} label="My Lessons" screen="my-lessons" />
+          </div>
+        </div>
+
+        <div>
+          <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>App</div>
+          <div className="flex flex-col gap-1">
+            <SidebarItem icon={Info} label="About" screen="about" />
           </div>
         </div>
       </div>

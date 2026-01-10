@@ -1,44 +1,60 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/UI';
-import { Play, CheckSquare, ArrowLeft, Search, Youtube, RefreshCcw, BookOpen, Clock, Calendar, PlusCircle } from 'lucide-react';
-import { useStore } from '../store';
+import {
+   Play, CheckSquare, ArrowLeft, Search, Youtube, RefreshCcw,
+   BookOpen, Clock, PlusCircle, AlertCircle, Heart, CheckCircle,
+   List, Save, Zap, WifiOff, Star, Maximize2, Minimize2,
+   Brain, FileText, Share2, MoreVertical, X, Filter
+} from 'lucide-react';
+import { useStore, Lesson } from '../store';
 import { speak } from '../utils/speech';
 import { api } from '../utils/api';
-
-// --- Types ---
-interface Lesson {
-   id: string;
-   title: string;
-   description: string;
-   thumbnail: string;
-   channelTitle: string;
-   publishTime: string;
-}
+import { renderMarkdown } from '../utils/textFormatting';
 
 export const MyLessons: React.FC = () => {
    const {
-      setScreen,
-      isTTSEnabled,
-      googleAccessToken,
-      lessonSearchQuery,
-      setLessonSearchQuery,
-      addToPath,
-      activeCourse,
-      startedCourses, // Added to check for existence
-      selectedSubjects,
-      extraLearningComments,
-      navigatedFromResume,
-      acknowledgeResumeNavigation
+      setScreen, isTTSEnabled, googleAccessToken, lessonSearchQuery, setLessonSearchQuery,
+      addToPath, activeCourse, startedCourses, selectedSubjects, extraLearningComments,
+      navigatedFromResume, acknowledgeResumeNavigation, showNotification, isOffline,
+      savedLessons, toggleSavedLesson, lessonNotes, updateLessonNote, completeLesson,
+      rateLesson, theme, accessibilitySettings, user
    } = useStore();
 
+   // --- Search & Library State ---
    const [query, setQuery] = useState('');
    const [videos, setVideos] = useState<Lesson[]>([]);
    const [selectedVideo, setSelectedVideo] = useState<Lesson | null>(null);
    const [isLoading, setIsLoading] = useState(false);
+   const [searchError, setSearchError] = useState<string | null>(null);
+   const [durationFilter, setDurationFilter] = useState<'all' | 'short' | 'medium' | 'long'>('all');
 
-   // Auto-Select Logic: Only when resuming intentionally
+   // --- Video Workspace State ---
+   const [activeTab, setActiveTab] = useState<'ai' | 'notes' | 'info'>('ai');
+   const [isFocusMode, setIsFocusMode] = useState(false);
+   const [aiChatInput, setAiChatInput] = useState('');
+   const [aiMessages, setAiMessages] = useState<{ role: 'user' | 'model', text: string }[]>([]);
+   const [isAiThinking, setIsAiThinking] = useState(false);
+   const [relatedVideos, setRelatedVideos] = useState<Lesson[]>([]);
+   const [isRelatedLoading, setIsRelatedLoading] = useState(false);
+   const [rating, setRating] = useState(0);
+
+   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+   // --- Initial Setup & Offline Logic ---
+   useEffect(() => {
+      if (isOffline) {
+         if (savedLessons.length > 0) {
+            setVideos(savedLessons);
+            setSearchError(null);
+         } else {
+            setVideos([]);
+            setSearchError("No saved lessons available offline.");
+         }
+      }
+   }, [isOffline, savedLessons]);
+
    useEffect(() => {
       if (navigatedFromResume && activeCourse && !selectedVideo) {
          const videoFromStore: Lesson = {
@@ -50,15 +66,13 @@ export const MyLessons: React.FC = () => {
             publishTime: new Date(activeCourse.startedAt).getFullYear().toString()
          };
          setSelectedVideo(videoFromStore);
-         acknowledgeResumeNavigation(); // Reset flag so going back to search doesn't loop
+         acknowledgeResumeNavigation();
       }
    }, [navigatedFromResume, activeCourse, acknowledgeResumeNavigation]);
 
-   // Initial Auto Search Logic (only if not resuming)
    useEffect(() => {
-      if (navigatedFromResume) return; // Skip search if we are about to play a video
+      if (navigatedFromResume || isOffline || selectedVideo) return;
 
-      // 1. If we have a specific search query passed
       if (lessonSearchQuery) {
          setQuery(lessonSearchQuery);
          handleSearchInternal(lessonSearchQuery);
@@ -66,56 +80,87 @@ export const MyLessons: React.FC = () => {
          return;
       }
 
-      // 2. If we have selected subjects/comments, construct a query
       if (selectedSubjects.length > 0 || extraLearningComments) {
          let constructedQuery = "";
-
-         if (extraLearningComments) {
-            constructedQuery += extraLearningComments + " ";
-         }
-
-         if (selectedSubjects.length > 0) {
-            constructedQuery += selectedSubjects.slice(0, 2).join(" ") + " ";
-         }
-
+         if (extraLearningComments) constructedQuery += extraLearningComments + " ";
+         if (selectedSubjects.length > 0) constructedQuery += selectedSubjects.slice(0, 2).join(" ") + " ";
          constructedQuery += "course tutorial";
-
          setQuery(constructedQuery.trim());
          handleSearchInternal(constructedQuery.trim());
          return;
       }
 
-      // 3. Fallback default
-      if (videos.length === 0 && !activeCourse) {
+      if (videos.length === 0 && savedLessons.length === 0) {
          handleSearchInternal("Science Technology Education");
       }
-   }, [lessonSearchQuery, selectedSubjects, extraLearningComments, navigatedFromResume]);
+   }, [lessonSearchQuery, selectedSubjects, extraLearningComments, navigatedFromResume, isOffline]);
+
+   useEffect(() => {
+      if (selectedVideo && !isOffline) {
+         fetchRelatedVideos(selectedVideo);
+         // Initial AI Message for context
+         setAiMessages([{
+            role: 'model',
+            text: `I'm ready to help you with **"${selectedVideo.title}"**. You can ask me to summarize it, quiz you, or explain complex terms.`
+         }]);
+      }
+   }, [selectedVideo, isOffline]);
+
+   useEffect(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+   }, [aiMessages]);
+
+
+   // --- API Calls ---
+   const fetchRelatedVideos = async (video: Lesson) => {
+      setIsRelatedLoading(true);
+      try {
+         const searchTerm = `${video.channelTitle} ${video.title.split(' ').slice(0, 3).join(' ')} tutorial`;
+         let results = [];
+         if (googleAccessToken) {
+            const q = encodeURIComponent(searchTerm);
+            const response = await fetch(
+               `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=6&q=${q}&type=video`,
+               { headers: { 'Authorization': `Bearer ${googleAccessToken}`, 'Accept': 'application/json' } }
+            );
+            if (response.ok) {
+               const data = await response.json();
+               results = (data.items || []).map((item: any) => ({
+                  id: item.id.videoId,
+                  title: item.snippet.title,
+                  description: item.snippet.description,
+                  thumbnail: item.snippet.thumbnails.medium?.url,
+                  channelTitle: item.snippet.channelTitle,
+                  publishTime: item.snippet.publishTime
+               }));
+            } else {
+               results = await api.searchYouTube(searchTerm);
+            }
+         } else {
+            results = await api.searchYouTube(searchTerm);
+         }
+         setRelatedVideos(results.filter((v: Lesson) => v.id !== video.id));
+      } catch (err) {
+         console.error("Failed to fetch related", err);
+      } finally {
+         setIsRelatedLoading(false);
+      }
+   };
 
    const handleSearchInternal = async (searchQuery: string) => {
-      if (!searchQuery.trim()) return;
+      if (!searchQuery.trim() || isOffline) return;
       setIsLoading(true);
-      // Note: We don't clear selectedVideo here to allow searching while watching, 
-      // but the UI structure toggles between view 1 and 2. 
-      // If searching, we usually want to see results.
+      setSearchError(null);
       if (!activeCourse) setSelectedVideo(null);
-
       try {
          let results = [];
-
          if (googleAccessToken) {
             const q = encodeURIComponent(`${searchQuery}`);
             const response = await fetch(
-               `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=9&q=${q}&type=video`,
-               {
-                  headers: {
-                     'Authorization': `Bearer ${googleAccessToken}`,
-                     'Accept': 'application/json'
-                  }
-               }
+               `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=12&q=${q}&type=video`,
+               { headers: { 'Authorization': `Bearer ${googleAccessToken}`, 'Accept': 'application/json' } }
             );
-
             if (!response.ok) {
-               console.warn("Client side fetch failed, falling back to backend");
                results = await api.searchYouTube(searchQuery);
             } else {
                const data = await response.json();
@@ -131,12 +176,12 @@ export const MyLessons: React.FC = () => {
          } else {
             results = await api.searchYouTube(searchQuery);
          }
-
+         if (!results || results.length === 0) setSearchError("No videos found.");
          setVideos(results);
-         setSelectedVideo(null); // Force back to list view on new search
+         setSelectedVideo(null);
       } catch (error) {
-         console.error("Failed to search videos", error);
-         setVideos([]);
+         setSearchError("Connection issue.");
+         showNotification("Failed to load videos", "error");
       } finally {
          setIsLoading(false);
       }
@@ -144,192 +189,201 @@ export const MyLessons: React.FC = () => {
 
    const handleSearch = (e: React.FormEvent) => {
       e.preventDefault();
-      speak(`Searching for ${query}`, isTTSEnabled);
       handleSearchInternal(query);
    };
 
-   const handleVideoSelect = (video: Lesson) => {
-      setSelectedVideo(video);
-      speak(`Selected lesson: ${video.title}`, isTTSEnabled);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+   // --- AI Logic ---
+   const callGemini = async (prompt: string, hidden = false) => {
+      if (!selectedVideo) return;
+      if (!hidden) {
+         setAiMessages(prev => [...prev, { role: 'user', text: prompt }]);
+      }
+      setIsAiThinking(true);
+
+      const context = `
+        Current Video Context:
+        Title: ${selectedVideo.title}
+        Channel: ${selectedVideo.channelTitle}
+        Description: ${selectedVideo.description}
+        User NeuroType: ${user?.neuroType || 'General'}
+        
+        System: You are a helpful AI tutor embedded in a video learning platform. 
+        Keep answers short, structured, and easy to read. 
+        If the user asks for a quiz, generate 3 multiple choice questions.
+      `;
+
+      try {
+         const response = await fetch('http://localhost:5000/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: context + "\nUser Request: " + prompt }] }] }),
+         });
+
+         const reader = response.body?.getReader();
+         const decoder = new TextDecoder();
+         let fullText = '';
+
+         // Add placeholder
+         setAiMessages(prev => [...prev, { role: 'model', text: '' }]);
+
+         while (true) {
+            const { done, value } = await reader!.read();
+            if (done) break;
+            fullText += decoder.decode(value, { stream: true });
+            setAiMessages(prev => {
+               const newArr = [...prev];
+               newArr[newArr.length - 1].text = fullText;
+               return newArr;
+            });
+         }
+         if (isTTSEnabled) speak(fullText, true);
+
+      } catch (e) {
+         setAiMessages(prev => [...prev, { role: 'model', text: "I'm having trouble connecting right now." }]);
+      } finally {
+         setIsAiThinking(false);
+      }
    };
 
-   const handleResumeActive = () => {
-      if (!activeCourse) return;
-      const videoFromStore: Lesson = {
-         id: activeCourse.id,
-         title: activeCourse.title,
-         description: "Continue where you left off...",
-         thumbnail: activeCourse.thumbnail,
-         channelTitle: activeCourse.channelTitle,
-         publishTime: new Date(activeCourse.startedAt).getFullYear().toString()
-      };
-      setSelectedVideo(videoFromStore);
+   const handleAiAction = (type: 'summary' | 'quiz' | 'simplify' | 'why') => {
+      switch (type) {
+         case 'summary': callGemini("Summarize this video lesson in simple bullet points."); break;
+         case 'quiz': callGemini("Create a quick 3-question quiz based on this video's topic."); break;
+         case 'simplify': callGemini("Explain the main concept of this video like I'm 10 years old."); break;
+         case 'why': callGemini(`Why is this video good for someone with ${user?.neuroType || 'my learning style'}?`); break;
+      }
+   };
+
+   // --- Handlers ---
+   const handleVideoSelect = (video: Lesson) => {
+      setSelectedVideo(video);
+      setRating(0);
+      setIsFocusMode(false);
+      setActiveTab('ai');
+      speak(`Opening ${video.title}`, isTTSEnabled);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
    };
 
    const handleAddToPath = () => {
       if (!selectedVideo) return;
-
       addToPath({
          id: selectedVideo.id,
          title: selectedVideo.title,
          thumbnail: selectedVideo.thumbnail,
          channelTitle: selectedVideo.channelTitle,
          progress: 0,
-         totalModules: 10,
+         totalModules: 1,
          completedModules: 0,
          startedAt: new Date().toISOString()
       });
-
-      speak("Course added to your learning path. Taking you back to search.", isTTSEnabled);
-
-      setSelectedVideo(null);
+      showNotification("Added to learning path", "success");
    };
 
-   const renderTimeline = () => (
-      <div className="flex justify-between items-start relative pb-12 mt-8">
-         <div className="absolute top-4 left-0 right-0 h-1 bg-green-500 z-0"></div>
-         <div className="absolute top-4 right-0 w-1/3 h-1 bg-[#007bff] z-0"></div>
+   // --- Render Helpers ---
+   const isSaved = selectedVideo && savedLessons.some(l => l.id === selectedVideo.id);
+   const isCompleted = selectedVideo && activeCourse?.id === selectedVideo.id && activeCourse.progress === 100;
 
-         <div className="relative z-10 flex flex-col items-center w-1/4">
-            <div className="w-8 h-8 bg-green-500 rounded-full border-4 border-[#e5e5e5] mb-2"></div>
-            <div className="bg-[#dbdbdb] p-4 rounded-xl text-center w-full shadow-sm">
-               <div className="font-bold text-lg">Started</div>
-               <div className="text-gray-500 text-xs">Just now</div>
-            </div>
-         </div>
+   // Fake duration for demo
+   const getDuration = (id: string) => {
+      const hash = id.charCodeAt(0) % 3;
+      if (hash === 0) return "4:20";
+      if (hash === 1) return "12:45";
+      return "25:30";
+   };
 
-         <div className="relative z-10 flex flex-col items-center w-1/4">
-            <div className="w-8 h-8 bg-green-500 rounded-full border-4 border-[#e5e5e5] mb-2"></div>
-            <div className="bg-[#dbdbdb] p-4 rounded-xl text-center w-full shadow-sm mt-12">
-               <div className="font-bold text-lg">Intro Completed</div>
-               <div className="text-gray-500 text-xs">Est. 15 mins</div>
-            </div>
-         </div>
+   // Filter Logic
+   const filteredVideos = videos.filter(v => {
+      if (durationFilter === 'all') return true;
+      const d = getDuration(v.id);
+      const mins = parseInt(d.split(':')[0]);
+      if (durationFilter === 'short') return mins < 5;
+      if (durationFilter === 'medium') return mins >= 5 && mins < 20;
+      if (durationFilter === 'long') return mins >= 20;
+      return true;
+   });
 
-         <div className="relative z-10 flex flex-col items-center w-1/4">
-            <div className="w-8 h-8 bg-green-500 rounded-full border-4 border-[#e5e5e5] mb-2"></div>
-            <div className="bg-[#dbdbdb] p-4 rounded-xl text-center w-full shadow-sm">
-               <div className="font-bold text-lg">Practice</div>
-               <div className="text-gray-500 text-xs">Est. 30 mins</div>
-            </div>
-         </div>
+   // --- LAYOUT 1: LIBRARY VIEW ---
+   if (!selectedVideo) {
+      return (
+         <DashboardLayout>
+            <div className="max-w-7xl mx-auto w-full">
+               {/* Search Header */}
+               <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-8">
+                  <h1 className="text-3xl font-bold text-gray-900">Library</h1>
 
-         <div className="relative z-10 flex flex-col items-center w-1/4">
-            <div className="w-8 h-8 bg-[#007bff] rounded-full border-4 border-[#e5e5e5] mb-2"></div>
-            <div className="bg-[#dbdbdb] p-4 rounded-xl text-center w-full shadow-sm mt-12">
-               <div className="font-bold text-lg">Certification</div>
-               <div className="text-gray-500 text-xs">Upon Completion</div>
-            </div>
-         </div>
-      </div>
-   );
-
-   return (
-      <DashboardLayout>
-         {/* Breadcrumb / Back Navigation */}
-         <div className="flex items-center gap-4 mb-6 cursor-pointer" onClick={() => {
-            if (selectedVideo) setSelectedVideo(null); // Go back to search
-            else setScreen('dashboard'); // Go to dashboard
-         }}>
-            <ArrowLeft className="text-black w-6 h-6" />
-            <span className="font-bold text-lg">
-               {selectedVideo ? 'Back to Search' : 'Back to Dashboard'}
-            </span>
-         </div>
-
-         {/* VIEW 1: Search & Results */}
-         {!selectedVideo ? (
-            <div className="max-w-6xl mx-auto w-full">
-               <div className="text-center mb-10">
-                  <h1 className="text-4xl font-bold text-black mb-3">Your Personalized Library</h1>
-                  <p className="text-gray-500 text-lg">Curated content based on your selected subjects and interests.</p>
-               </div>
-
-               <form onSubmit={handleSearch} className="max-w-2xl mx-auto mb-12 relative">
-                  <div className="relative group">
+                  <form onSubmit={handleSearch} className="relative w-full md:w-1/2">
                      <input
                         type="text"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search for lessons..."
-                        className="w-full bg-white border-2 border-gray-200 rounded-full py-4 pl-14 pr-32 text-lg outline-none focus:border-[#007bff] focus:ring-4 focus:ring-blue-100 transition-all shadow-lg shadow-blue-500/10"
+                        placeholder={isOffline ? "Search saved lessons..." : "Search for topics..."}
+                        className="w-full bg-white border border-gray-200 rounded-full py-3 pl-12 pr-4 shadow-sm focus:ring-2 focus:ring-[#007bff] focus:border-transparent outline-none"
                      />
-                     <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 w-6 h-6" />
+                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+                  </form>
+               </div>
 
-                     <Button
-                        type="submit"
-                        isDisabled={isLoading || !query.trim()}
-                        className="absolute right-2 top-2 bottom-2 !rounded-full !px-6"
-                     >
-                        {isLoading ? <RefreshCcw className="animate-spin" /> : 'Search'}
-                     </Button>
-                  </div>
-               </form>
+               {/* Filters */}
+               <div className="flex gap-2 mb-8 overflow-x-auto pb-2">
+                  <Button variant={durationFilter === 'all' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('all')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">All Durations</Button>
+                  <Button variant={durationFilter === 'short' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('short')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">Short (&lt; 5 min)</Button>
+                  <Button variant={durationFilter === 'medium' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('medium')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">Medium (5-20 min)</Button>
+                  <Button variant={durationFilter === 'long' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('long')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">Deep Dive (&gt; 20 min)</Button>
+               </div>
 
-               {/* Active Course Resume Banner */}
+               {/* Active Course Banner */}
                {activeCourse && !isLoading && (
-                  <div className="max-w-4xl mx-auto mb-12 p-4 bg-white border border-blue-100 rounded-xl shadow-sm flex flex-col md:flex-row justify-between items-center gap-4 animate-in fade-in slide-in-from-top-4">
-                     <div className="flex items-center gap-4 w-full md:w-auto">
-                        <div className="w-20 h-12 bg-gray-200 rounded overflow-hidden shrink-0">
-                           <img src={activeCourse.thumbnail} alt={activeCourse.title} className="w-full h-full object-cover" />
-                        </div>
-                        <div className="flex-1">
-                           <div className="font-bold text-sm text-gray-900 line-clamp-1">Continue: {activeCourse.title}</div>
-                           <div className="text-xs text-gray-500 flex items-center gap-2">
-                              <span className="text-[#007bff] font-bold">{activeCourse.progress}% Complete</span>
-                              <span>• {activeCourse.channelTitle}</span>
-                           </div>
+                  <div className="mb-10 bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl p-6 text-white shadow-lg flex justify-between items-center relative overflow-hidden">
+                     <div className="relative z-10">
+                        <div className="text-blue-200 text-sm font-bold uppercase tracking-wider mb-1">Continue Learning</div>
+                        <h2 className="text-2xl font-bold mb-2">{activeCourse.title}</h2>
+                        <div className="flex items-center gap-4 text-sm">
+                           <span className="bg-white/20 px-2 py-1 rounded">Module {activeCourse.completedModules + 1}</span>
+                           <span>{activeCourse.channelTitle}</span>
                         </div>
                      </div>
-                     <Button variant="outline" onPress={handleResumeActive} className="!py-2 !px-4 text-sm whitespace-nowrap !rounded-lg w-full md:w-auto">
-                        Resume Course
-                     </Button>
+                     <Button onPress={() => {
+                        const v: Lesson = { ...activeCourse, description: "Resume...", publishTime: new Date().toISOString() };
+                        setSelectedVideo(v);
+                     }} className="!bg-white !text-blue-700 relative z-10">Resume</Button>
+                     <div className="absolute right-0 top-0 h-full w-1/3 bg-white/5 skew-x-12"></div>
                   </div>
                )}
 
-               {isLoading && (
-                  <div className="flex flex-col items-center justify-center py-20">
-                     <div className="w-12 h-12 border-4 border-blue-200 border-t-[#007bff] rounded-full animate-spin mb-4"></div>
-                     <p className="text-gray-500 font-medium">Curating your learning path...</p>
-                  </div>
-               )}
+               {/* Loading / Error */}
+               {isLoading && <div className="text-center py-20"><RefreshCcw className="w-8 h-8 animate-spin mx-auto text-blue-500" /></div>}
+               {searchError && <div className="text-center py-20 text-red-500 flex flex-col items-center"><AlertCircle className="mb-2" />{searchError}</div>}
 
-               {!isLoading && videos.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-                     {videos.map((video, idx) => (
-                        <div
-                           key={idx}
-                           onClick={() => handleVideoSelect(video)}
-                           className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100 cursor-pointer group flex flex-col h-full"
-                        >
-                           <div className="relative aspect-video overflow-hidden">
-                              <img
-                                 src={video.thumbnail}
-                                 alt={video.title}
-                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                              />
-                              <div className="absolute inset-0 bg-black/20 group-hover:bg-black/10 transition-colors flex items-center justify-center">
-                                 <div className="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transform scale-75 group-hover:scale-100 transition-all duration-300">
-                                    <Play className="w-5 h-5 text-[#007bff] ml-1" fill="currentColor" />
+               {/* Video Grid */}
+               {!isLoading && !searchError && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                     {filteredVideos.map((video) => (
+                        <div key={video.id} className="group bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col h-full overflow-hidden cursor-pointer" onClick={() => handleVideoSelect(video)}>
+                           <div className="relative aspect-video">
+                              <img src={video.thumbnail} alt={video.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                              <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">
+                                 {getDuration(video.id)}
+                              </div>
+                              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center">
+                                 <div className="w-10 h-10 bg-white/90 rounded-full flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transform scale-75 group-hover:scale-100 transition-all">
+                                    <Play className="w-4 h-4 text-blue-600 ml-0.5" fill="currentColor" />
                                  </div>
                               </div>
                            </div>
-
-                           <div className="p-5 flex flex-col flex-1">
-                              <h3 className="font-bold text-lg text-gray-900 mb-2 line-clamp-2 leading-tight">
-                                 {video.title}
-                              </h3>
-                              <p className="text-sm text-gray-500 mb-4 line-clamp-2">
-                                 {video.description || "No description available."}
-                              </p>
-
-                              <div className="mt-auto flex items-center justify-between text-xs font-medium text-gray-400">
-                                 <div className="flex items-center gap-1">
-                                    <Youtube className="w-4 h-4 text-red-500" />
-                                    {video.channelTitle}
+                           <div className="p-4 flex flex-col flex-1">
+                              <h3 className="font-bold text-gray-900 line-clamp-2 mb-1 group-hover:text-blue-600 transition-colors">{video.title}</h3>
+                              <div className="text-xs text-gray-500 mb-3">{video.channelTitle}</div>
+                              <div className="mt-auto flex justify-between items-center">
+                                 <button
+                                    onClick={(e) => { e.stopPropagation(); toggleSavedLesson(video); }}
+                                    className="text-gray-400 hover:text-red-500 transition-colors"
+                                    title="Watch Later"
+                                 >
+                                    <Heart className={`w-4 h-4 ${savedLessons.some(l => l.id === video.id) ? 'fill-red-500 text-red-500' : ''}`} />
+                                 </button>
+                                 <div className="text-[10px] bg-gray-100 text-gray-600 px-2 py-1 rounded-full">
+                                    {video.id.charCodeAt(0) % 2 === 0 ? 'CC' : 'HD'}
                                  </div>
-                                 <div>{video.publishTime ? new Date(video.publishTime).getFullYear() : 'Recent'}</div>
                               </div>
                            </div>
                         </div>
@@ -337,95 +391,218 @@ export const MyLessons: React.FC = () => {
                   </div>
                )}
             </div>
-         ) : (
-            /* VIEW 2: Detail View */
-            <div className="animate-in fade-in slide-in-from-right-8 duration-500">
-               <div className="flex flex-col md:flex-row justify-between items-start mb-6 gap-4">
-                  <div>
-                     <h1 className="text-2xl md:text-4xl font-bold text-black mb-2 leading-tight">{selectedVideo.title}</h1>
-                     <p className="text-gray-500 text-lg max-w-3xl line-clamp-2">{selectedVideo.description}</p>
-                  </div>
+         </DashboardLayout>
+      );
+   }
 
-                  {/* Conditionally Render Add Button: Only if NOT in path */}
-                  {!startedCourses.some(c => c.id === selectedVideo.id) && (
-                     <Button
-                        onPress={handleAddToPath}
-                        className="!bg-[#007bff] hover:!bg-blue-600 !px-8 !py-4 !rounded-full text-lg shadow-xl shadow-blue-500/30 whitespace-nowrap flex items-center gap-2"
+   // --- LAYOUT 2: VIDEO WORKSPACE ---
+   return (
+      <div className={`fixed inset-0 bg-[#f8fafc] z-[100] flex flex-col ${isFocusMode ? 'bg-black' : ''} transition-colors duration-500`}>
+
+         {/* Header (Hidden in Focus Mode) */}
+         {!isFocusMode && (
+            <div className="bg-white border-b px-4 py-3 flex justify-between items-center shadow-sm shrink-0">
+               <button onClick={() => setSelectedVideo(null)} className="flex items-center gap-2 text-gray-600 hover:text-black">
+                  <ArrowLeft className="w-5 h-5" /> <span className="font-bold">Back to Library</span>
+               </button>
+               <div className="font-bold text-lg truncate max-w-md">{selectedVideo.title}</div>
+               <div className="flex gap-2">
+                  <Button variant="ghost" onPress={() => setIsFocusMode(true)} className="!p-2 text-gray-500 hover:text-blue-600" title="Focus Mode">
+                     <Maximize2 className="w-5 h-5" />
+                  </Button>
+               </div>
+            </div>
+         )}
+
+         {/* Main Workspace */}
+         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+            {/* Left Column: Video Player */}
+            <div className={`flex-1 flex flex-col ${isFocusMode ? 'justify-center bg-black' : 'bg-gray-100 p-4 lg:p-6'} overflow-y-auto`}>
+               <div className={`relative w-full ${isFocusMode ? 'h-full max-h-screen' : 'aspect-video bg-black rounded-xl shadow-lg overflow-hidden'}`}>
+                  {/* Added mute parameter based on accessibilitySettings.muteSounds */}
+                  <iframe
+                     className="w-full h-full"
+                     src={`https://www.youtube.com/embed/${selectedVideo.id}?enablejsapi=1${accessibilitySettings.muteSounds ? '&mute=1' : ''}`}
+                     title="YouTube video player"
+                     frameBorder="0"
+                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                     allowFullScreen
+                  ></iframe>
+
+                  {/* Focus Mode Exit Overlay */}
+                  {isFocusMode && (
+                     <button
+                        onClick={() => setIsFocusMode(false)}
+                        className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 text-white p-2 rounded-full backdrop-blur-md transition-all"
                      >
-                        <PlusCircle className="w-5 h-5 text-white" />
-                        Add to Learning Path
-                     </Button>
+                        <Minimize2 className="w-6 h-6" />
+                     </button>
                   )}
                </div>
 
-               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
-
-                  {/* Main Video Area */}
-                  <div className="lg:col-span-2">
-                     <div className="bg-black rounded-3xl border-2 border-gray-300 shadow-lg overflow-hidden aspect-video flex items-center justify-center relative mb-6">
-                        <iframe
-                           width="100%"
-                           height="100%"
-                           src={`https://www.youtube.com/embed/${selectedVideo.id}`}
-                           title="YouTube video player"
-                           frameBorder="0"
-                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                           allowFullScreen
-                        ></iframe>
-                     </div>
-
-                     <div className="flex gap-4">
-                        <Button fullWidth className="!bg-[#d946ef] hover:!bg-[#c026d3] !text-white !text-lg !py-4 rounded-xl shadow-none">
-                           Mark as Complete
-                        </Button>
-                        <Button variant="secondary" className="!bg-white !text-gray-700 !py-4 rounded-xl shadow-none aspect-square flex items-center justify-center">
-                           <BookOpen />
-                        </Button>
-                     </div>
-                  </div>
-
-                  {/* Sidebar Info */}
-                  <div className="space-y-6">
-
-                     {/* What you'll learn */}
-                     <div className="bg-[#dbdbdb] rounded-2xl p-6">
-                        <h2 className="text-2xl font-bold text-gray-900 mb-4">What you'll learn</h2>
-                        <div className="space-y-4">
-                           <div className="flex items-start gap-3">
-                              <div className="bg-gray-600 p-1 rounded mt-1"><CheckSquare className="w-3 h-3 text-white" /></div>
-                              <span className="text-sm text-gray-700 font-medium">Core concepts of {selectedVideo.title.split(' ')[0] || 'this topic'}</span>
-                           </div>
-                           <div className="flex items-start gap-3">
-                              <div className="bg-gray-600 p-1 rounded mt-1"><CheckSquare className="w-3 h-3 text-white" /></div>
-                              <span className="text-sm text-gray-700 font-medium">Practical applications and examples</span>
-                           </div>
-                           <div className="flex items-start gap-3">
-                              <div className="bg-gray-600 p-1 rounded mt-1"><CheckSquare className="w-3 h-3 text-white" /></div>
-                              <span className="text-sm text-gray-700 font-medium">Best practices for this subject</span>
-                           </div>
+               {/* Video Controls / Metadata (Hidden in Focus Mode) */}
+               {!isFocusMode && (
+                  <div className="mt-4 flex flex-col gap-4">
+                     <div className="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm">
+                        <div className="flex gap-2">
+                           <Button
+                              onPress={() => completeLesson(selectedVideo.id)}
+                              variant={isCompleted ? 'primary' : 'outline'}
+                              className={`!py-2 !px-4 gap-2 ${isCompleted ? '!bg-green-500 !border-green-500' : ''}`}
+                           >
+                              <CheckCircle className="w-4 h-4" /> {isCompleted ? 'Completed' : 'Mark Complete'}
+                           </Button>
+                           <Button variant="secondary" onPress={handleAddToPath} className="!py-2 !px-4 gap-2"><PlusCircle className="w-4 h-4" /> Add to Path</Button>
+                        </div>
+                        <div className="flex items-center gap-1">
+                           {[1, 2, 3, 4, 5].map(s => (
+                              <Star key={s} className={`w-5 h-5 cursor-pointer ${rating >= s ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}`} onClick={() => { setRating(s); rateLesson(selectedVideo.id, s); }} />
+                           ))}
                         </div>
                      </div>
 
-                     {/* Course Includes */}
-                     <div className="bg-[#dbdbdb] rounded-2xl p-6">
-                        <h2 className="text-2xl font-bold text-gray-900 mb-4">Course Includes</h2>
-                        <ul className="space-y-3 text-sm font-medium text-black">
-                           <li className="flex items-center gap-2"><Play className="w-4 h-4" /> Comprehensive Video Lesson</li>
-                           <li className="flex items-center gap-2"><BookOpen className="w-4 h-4" /> Auto-generated transcripts</li>
-                           <li className="flex items-center gap-2"><Clock className="w-4 h-4" /> Self-paced learning</li>
-                           <li className="flex items-center gap-2"><Calendar className="w-4 h-4" /> Lifetime access</li>
-                        </ul>
+                     {/* Speed Recommendation */}
+                     <div className="bg-blue-50 border border-blue-100 p-3 rounded-lg text-sm text-blue-800 flex items-center gap-2">
+                        <Zap className="w-4 h-4" />
+                        <span className="font-bold">Optimization Tip:</span>
+                        {theme.name === 'ADHD' ? ' Try watching at 1.25x speed for better engagement.' : ' Pause frequently to take notes.'}
                      </div>
+                  </div>
+               )}
+            </div>
+
+            {/* Right Column: Tools Panel (Hidden in Focus Mode) */}
+            {!isFocusMode && (
+               <div className="w-full lg:w-[400px] bg-white border-l border-gray-200 flex flex-col shadow-xl z-20">
+
+                  {/* Tabs */}
+                  <div className="flex border-b border-gray-100">
+                     <button
+                        onClick={() => setActiveTab('ai')}
+                        className={`flex-1 py-3 text-sm font-bold flex items-center justify-center gap-2 border-b-2 transition-colors ${activeTab === 'ai' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:bg-gray-50'}`}
+                     >
+                        <Brain className="w-4 h-4" /> AI Tutor
+                     </button>
+                     <button
+                        onClick={() => setActiveTab('notes')}
+                        className={`flex-1 py-3 text-sm font-bold flex items-center justify-center gap-2 border-b-2 transition-colors ${activeTab === 'notes' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:bg-gray-50'}`}
+                     >
+                        <FileText className="w-4 h-4" /> Notes
+                     </button>
+                     <button
+                        onClick={() => setActiveTab('info')}
+                        className={`flex-1 py-3 text-sm font-bold flex items-center justify-center gap-2 border-b-2 transition-colors ${activeTab === 'info' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:bg-gray-50'}`}
+                     >
+                        <List className="w-4 h-4" /> Up Next
+                     </button>
+                  </div>
+
+                  {/* Tab Content */}
+                  <div className="flex-1 overflow-y-auto p-4 bg-gray-50/50">
+
+                     {/* AI TAB */}
+                     {activeTab === 'ai' && (
+                        <div className="flex flex-col h-full">
+                           <div className="grid grid-cols-2 gap-2 mb-4">
+                              <button onClick={() => handleAiAction('summary')} className="p-2 bg-purple-100 text-purple-700 rounded-lg text-xs font-bold hover:bg-purple-200 transition-colors text-left">📝 Summarize</button>
+                              <button onClick={() => handleAiAction('quiz')} className="p-2 bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold hover:bg-emerald-200 transition-colors text-left">❓ Quiz Me</button>
+                              <button onClick={() => handleAiAction('simplify')} className="p-2 bg-amber-100 text-amber-700 rounded-lg text-xs font-bold hover:bg-amber-200 transition-colors text-left">✨ Simplify</button>
+                              <button onClick={() => handleAiAction('why')} className="p-2 bg-blue-100 text-blue-700 rounded-lg text-xs font-bold hover:bg-blue-200 transition-colors text-left">🎯 Why this?</button>
+                           </div>
+
+                           <div className="flex-1 overflow-y-auto space-y-3 mb-4 pr-2 custom-scrollbar">
+                              {aiMessages.map((msg, i) => (
+                                 <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                    <div className={`max-w-[85%] p-3 rounded-2xl text-sm ${msg.role === 'user' ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-white border border-gray-200 text-gray-800 rounded-tl-none shadow-sm'}`}>
+                                       {msg.role === 'model' ? (
+                                          <div className="markdown-content" dangerouslySetInnerHTML={renderMarkdown(msg.text)} />
+                                       ) : msg.text}
+                                    </div>
+                                 </div>
+                              ))}
+                              {isAiThinking && (
+                                 <div className="flex justify-start">
+                                    <div className="bg-white border p-3 rounded-2xl rounded-tl-none shadow-sm flex gap-1">
+                                       <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                                       <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                                       <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                                    </div>
+                                 </div>
+                              )}
+                              <div ref={messagesEndRef} />
+                           </div>
+
+                           <div className="relative">
+                              <input
+                                 type="text"
+                                 placeholder="Ask about the video..."
+                                 className="w-full bg-white border border-gray-300 rounded-full py-2.5 pl-4 pr-10 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+                                 value={aiChatInput}
+                                 onChange={(e) => setAiChatInput(e.target.value)}
+                                 onKeyDown={(e) => { if (e.key === 'Enter') { callGemini(aiChatInput); setAiChatInput(''); } }}
+                              />
+                              <button
+                                 onClick={() => { callGemini(aiChatInput); setAiChatInput(''); }}
+                                 className="absolute right-1.5 top-1.5 p-1.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50"
+                                 disabled={!aiChatInput.trim() || isAiThinking}
+                              >
+                                 <ArrowLeft className="w-3 h-3 rotate-90" />
+                              </button>
+                           </div>
+                        </div>
+                     )}
+
+                     {/* NOTES TAB */}
+                     {activeTab === 'notes' && (
+                        <div className="h-full flex flex-col">
+                           <h3 className="text-sm font-bold text-gray-700 mb-2">My Lesson Notes</h3>
+                           <textarea
+                              className="flex-1 w-full p-4 border border-gray-200 rounded-xl resize-none outline-none focus:border-blue-500 text-sm leading-relaxed"
+                              placeholder="Start typing notes..."
+                              value={lessonNotes[selectedVideo.id] || ''}
+                              onChange={(e) => updateLessonNote(selectedVideo.id, e.target.value)}
+                           />
+                           <div className="mt-2 text-xs text-gray-400 flex justify-end items-center gap-1">
+                              <Save className="w-3 h-3" /> Auto-saved locally
+                           </div>
+                        </div>
+                     )}
+
+                     {/* INFO / RELATED TAB */}
+                     {activeTab === 'info' && (
+                        <div className="space-y-4">
+                           <div className="bg-white p-4 rounded-xl border border-gray-200">
+                              <h4 className="font-bold text-gray-900 mb-2">Description</h4>
+                              <p className="text-xs text-gray-600 whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto">
+                                 {selectedVideo.description}
+                              </p>
+                           </div>
+
+                           <div>
+                              <h4 className="font-bold text-gray-900 mb-3 text-sm">Up Next</h4>
+                              <div className="space-y-3">
+                                 {isRelatedLoading ? <div className="text-center py-4"><RefreshCcw className="w-5 h-5 animate-spin mx-auto text-gray-400" /></div> :
+                                    relatedVideos.map(vid => (
+                                       <div key={vid.id} className="flex gap-3 cursor-pointer hover:bg-white p-2 rounded-lg transition-colors group" onClick={() => setSelectedVideo(vid)}>
+                                          <img src={vid.thumbnail} className="w-24 h-14 object-cover rounded bg-gray-200" />
+                                          <div className="flex-1 min-w-0">
+                                             <div className="text-xs font-bold text-gray-800 line-clamp-2 group-hover:text-blue-600">{vid.title}</div>
+                                             <div className="text-[10px] text-gray-500 truncate">{vid.channelTitle}</div>
+                                          </div>
+                                       </div>
+                                    ))
+                                 }
+                              </div>
+                           </div>
+                        </div>
+                     )}
 
                   </div>
                </div>
+            )}
 
-               <hr className="border-gray-400 mb-8" />
-
-               {/* Timeline */}
-               {renderTimeline()}
-            </div>
-         )}
-      </DashboardLayout>
+         </div>
+      </div>
    );
 };

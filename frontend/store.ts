@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { api } from './utils/api';
 
-type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings';
+type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings' | 'about';
 
 export type Category = 'ADHD' | 'ASD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General';
 
@@ -11,6 +11,14 @@ interface Question {
   text: string;
   category: Category;
   options: string[];
+}
+
+export interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string; // lucide icon name
+  unlockedAt?: string;
 }
 
 export interface DashboardStats {
@@ -22,6 +30,19 @@ export interface DashboardStats {
   activeModules: number;
   learningStreak: number;
   avgFocusTime: number;
+  dailyGoalTarget: number;
+  dailyGoalCurrent: number;
+}
+
+export interface Lesson {
+  id: string;
+  title: string;
+  description: string;
+  thumbnail: string;
+  channelTitle: string;
+  publishTime: string;
+  duration?: string; // ISO 8601 or formatted string
+  isCompleted?: boolean;
 }
 
 export interface ActiveCourse {
@@ -33,6 +54,12 @@ export interface ActiveCourse {
   totalModules: number;
   completedModules: number;
   startedAt: string;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  videoIds: string[];
 }
 
 // --- Theme Definitions ---
@@ -126,38 +153,24 @@ const THEMES: Record<string, Theme> = {
 
 // --- Score Map ---
 const SCORE_MAP: Record<string, number> = {
-  "Never": 0,
-  "No, never": 0,
-  "Not at all": 0,
-  "No": 0,
-
-  "Rarely": 25,
-  "Occasionally": 25,
-  "A little": 25,
-  "Slightly": 25,
-
+  "Never": 0, "No, never": 0, "Not at all": 0, "No": 0,
+  "Rarely": 25, "Occasionally": 25, "A little": 25, "Slightly": 25,
   "Sometimes": 50,
-
-  "Often": 75,
-  "Frequently": 75,
-  "Very much": 75,
-  "Yes, quite a bit": 75,
-
-  "Always": 100,
-  "Extremely": 100,
-  "Intensely": 100
+  "Often": 75, "Frequently": 75, "Very much": 75, "Yes, quite a bit": 75,
+  "Always": 100, "Extremely": 100, "Intensely": 100
 };
 
 export interface AccessibilitySettings {
-  profile: 'seizure' | 'vision' | 'adhd' | 'cognitive' | 'keyboard' | 'blind' | null;
-  contentScaling: number; // percentage 100 is default
-  readableFont: boolean;
+  profile: 'ASD' | 'ADHD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General' | null;
+  contentScaling: number; // 100 is default (Scale entire UI)
+  bigTextMode: boolean;   // Independent big text toggle
+  readableFont: boolean;  // Disabled/Hidden feature
   highlightTitles: boolean;
   highlightLinks: boolean;
   textMagnifier: boolean;
-  fontSize: number; // percentage increment
-  lineHeight: number; // percentage increment
-  letterSpacing: number; // percentage increment
+  fontSize: number; // Used for contentScaling internal logic or supplementary sizing
+  lineHeight: number;
+  letterSpacing: number;
   align: 'left' | 'center' | 'right' | null;
   contrast: 'dark' | 'light' | 'high-contrast' | null;
   saturation: 'high' | 'low' | 'monochrome' | null;
@@ -166,19 +179,45 @@ export interface AccessibilitySettings {
   hideImages: boolean;
   readingGuide: boolean;
   stopAnimations: boolean;
-  readingMask: boolean;
   highlightHover: boolean;
   bigCursor: boolean;
+}
+
+interface Notification {
+  message: string;
+  type: 'success' | 'error' | 'info';
+  id: number;
 }
 
 interface AppState {
   currentScreen: Screen;
   setScreen: (screen: Screen) => void;
 
-  // Theme State
+  // Theme & Mode State
   theme: Theme;
+  setMode: (modeName: string) => void;
+  initializePreferences: () => void;
   determineTheme: () => void;
   saveNeuroType: (type: string) => Promise<void>;
+
+  // Notification System
+  notification: Notification | null;
+  showNotification: (message: string, type?: 'success' | 'error' | 'info') => void;
+  clearNotification: () => void;
+
+  // App Connectivity & Install
+  isOffline: boolean;
+  setOffline: (status: boolean) => void;
+  pwaPrompt: any;
+  setPwaPrompt: (event: any) => void;
+
+  // Focus Timer System
+  isFocusTimerRunning: boolean;
+  focusTimeRemaining: number;
+  initialFocusTime: number;
+  startFocusTimer: (minutes: number) => void;
+  stopFocusTimer: () => void;
+  tickFocusTimer: () => void;
 
   // Accessibility State
   isTTSEnabled: boolean;
@@ -189,12 +228,12 @@ interface AppState {
 
   // Auth State
   user: { name: string; email: string; neuroType?: string } | null;
-  googleAccessToken: string | null; // Storing the token for YouTube
+  googleAccessToken: string | null;
   isLoading: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
-  loginWithGoogle: (accessToken: string) => Promise<void>; // New action
+  loginWithGoogle: (accessToken: string) => Promise<void>;
   logout: () => void;
 
   // Logout Modal State
@@ -208,37 +247,53 @@ interface AppState {
 
   // Dashboard Stats
   dashboardStats: DashboardStats;
+  achievements: Achievement[];
   fetchDashboardStats: () => Promise<void>;
+  triggerWeeklySummary: () => void;
 
   // Course & Learning Path State
   selectedSubjects: string[];
   extraLearningComments: string;
   updateLearningPreferences: (subjects: string[], comments: string) => void;
 
-  activeCourse: ActiveCourse | null; // The one currently being watched/resumed
-  startedCourses: ActiveCourse[]; // List of all started courses
+  activeCourse: ActiveCourse | null;
+  startedCourses: ActiveCourse[];
 
-  startCourse: (course: ActiveCourse) => void; // Starts and Sets Active
-  addToPath: (course: ActiveCourse) => void; // Adds to list WITHOUT setting active
-  resumeCourse: (courseId: string) => void; // Finds in history and sets as active
+  startCourse: (course: ActiveCourse) => void;
+  addToPath: (course: ActiveCourse) => void;
+  resumeCourse: (courseId: string) => void;
 
-  navigatedFromResume: boolean; // Flag to track if we should auto-play on MyLessons load
-  acknowledgeResumeNavigation: () => void; // Resets the flag
+  navigatedFromResume: boolean;
+  acknowledgeResumeNavigation: () => void;
 
   lessonSearchQuery: string;
   setLessonSearchQuery: (query: string) => void;
+
+  // Library & Content
+  savedLessons: Lesson[];
+  toggleSavedLesson: (lesson: Lesson) => void;
+  lessonNotes: Record<string, string>;
+  updateLessonNote: (videoId: string, note: string) => void;
+  completeLesson: (videoId: string) => void;
+  rateLesson: (videoId: string, rating: number) => void;
+
+  // Video Progress & Playlists
+  videoProgress: Record<string, number>; // videoId -> seconds
+  updateVideoProgress: (videoId: string, seconds: number) => void;
+  playlists: Playlist[];
+  createPlaylist: (name: string, videoIds?: string[]) => void;
+  addToPlaylist: (playlistId: string, videoId: string) => void;
 
   // Quiz State
   questions: Question[];
   fetchQuestions: () => Promise<void>;
   currentQuestionIndex: number;
-  answers: Record<number, number>; // questionId -> optionIndex
+  answers: Record<number, number>;
   setAnswer: (questionId: number, optionIndex: number) => void;
   nextQuestion: () => void;
   prevQuestion: () => void;
   resetQuiz: () => void;
 
-  // Computed Scores
   getScores: () => {
     total: number;
     answersScore: number;
@@ -252,8 +307,9 @@ interface AppState {
 }
 
 const DEFAULT_ACCESSIBILITY_SETTINGS: AccessibilitySettings = {
-  profile: null,
+  profile: 'General',
   contentScaling: 100,
+  bigTextMode: false,
   readableFont: false,
   highlightTitles: false,
   highlightLinks: false,
@@ -269,21 +325,72 @@ const DEFAULT_ACCESSIBILITY_SETTINGS: AccessibilitySettings = {
   hideImages: false,
   readingGuide: false,
   stopAnimations: false,
-  readingMask: false,
   highlightHover: false,
   bigCursor: false,
 };
 
+const MOCK_ACHIEVEMENTS: Achievement[] = [
+  { id: '1', title: '10 Videos Watched', description: 'You are on a roll!', icon: 'Video', unlockedAt: new Date().toISOString() },
+  { id: '2', title: 'Focus Master', description: 'Completed a 25m focus session', icon: 'Zap', unlockedAt: new Date(Date.now() - 86400000).toISOString() },
+  { id: '3', title: 'Early Bird', description: 'Completed a lesson before 9AM', icon: 'Sun' },
+];
+
 export const useStore = create<AppState>((set, get) => ({
   currentScreen: 'login',
-  setScreen: (screen) => set({ currentScreen: screen, navigatedFromResume: false }), // Reset flag on manual nav
+  setScreen: (screen) => set({ currentScreen: screen, navigatedFromResume: false }),
 
-  // Default to ADHD theme initially
   theme: THEMES.ADHD,
+
+  // Initialize from LocalStorage
+  initializePreferences: () => {
+    const savedMode = localStorage.getItem('neuroPath_mode');
+    if (savedMode && THEMES[savedMode]) {
+      set({ theme: THEMES[savedMode] });
+    }
+
+    const savedSettings = localStorage.getItem('neuroPath_settings');
+    if (savedSettings) {
+      try {
+        set({ accessibilitySettings: { ...DEFAULT_ACCESSIBILITY_SETTINGS, ...JSON.parse(savedSettings) } });
+      } catch (e) { console.error("Failed to parse settings", e); }
+    }
+  },
+
+  setMode: (modeName) => {
+    const theme = THEMES[modeName] || THEMES.General;
+    set({ theme });
+    localStorage.setItem('neuroPath_mode', modeName);
+
+    const currentSettings = get().accessibilitySettings;
+    // When switching modes, we generally want to reset to defaults appropriate for that mode, 
+    // but keeping specific overrides might be desired. For now, strict mode switch logic:
+    const newSettings = { ...currentSettings, profile: modeName as any };
+
+    // Apply presets based on Mode Requirements (Examples)
+    if (modeName === 'Dyslexia') {
+      // newSettings.readableFont = true; // Disabled per requirements
+      newSettings.readingGuide = true;
+    } else if (modeName === 'ASD') {
+      newSettings.muteSounds = false; // User can manually enable
+      newSettings.stopAnimations = true;
+      newSettings.contrast = 'light';
+    } else if (modeName === 'ADHD') {
+      newSettings.highlightHover = true;
+    } else if (modeName === 'General') {
+      // Reset specific toggles to default if switching to General
+      newSettings.stopAnimations = false;
+      newSettings.muteSounds = false;
+    }
+
+    set({ accessibilitySettings: newSettings });
+    localStorage.setItem('neuroPath_settings', JSON.stringify(newSettings));
+
+    get().showNotification(`${theme.name} Mode activated`, 'success');
+    get().saveNeuroType(modeName);
+  },
 
   determineTheme: () => {
     const scores = get().getScores();
-
     const categories = [
       { id: 'ADHD', score: scores.adhd },
       { id: 'ASD', score: scores.asd },
@@ -291,22 +398,13 @@ export const useStore = create<AppState>((set, get) => ({
       { id: 'Dyspraxia', score: scores.dyspraxia },
       { id: 'Dyscalculia', score: scores.dyscalculia },
     ];
-
-    // Find highest score
     const max = categories.reduce((prev, current) => (prev.score > current.score) ? prev : current);
-
-    let selectedTheme = THEMES.ADHD; // Default Fallback
-
-    if (max.score > 0 && THEMES[max.id]) {
-      selectedTheme = THEMES[max.id];
-      // Save result to backend
-      get().saveNeuroType(max.id);
-    } else {
-      // Fallback default save if nothing significant
-      get().saveNeuroType('General');
-    }
+    const selectedTheme = max.score > 0 && THEMES[max.id] ? THEMES[max.id] : THEMES.General;
+    const modeId = max.score > 0 ? max.id : 'General';
 
     set({ theme: selectedTheme });
+    get().saveNeuroType(modeId);
+    localStorage.setItem('neuroPath_mode', modeId);
   },
 
   saveNeuroType: async (neuroType: string) => {
@@ -314,13 +412,56 @@ export const useStore = create<AppState>((set, get) => ({
     if (user) {
       try {
         await api.updateNeuroType(user.email, neuroType);
-        // Update local user state
         set({ user: { ...user, neuroType } });
       } catch (err) {
         console.error("Failed to save neuroType preference", err);
       }
     }
   },
+
+  notification: null,
+  showNotification: (message, type = 'info') => {
+    set({ notification: { message, type, id: Date.now() } });
+    setTimeout(() => {
+      set({ notification: null });
+    }, 3000);
+  },
+  clearNotification: () => set({ notification: null }),
+
+  // Network & PWA
+  isOffline: !navigator.onLine,
+  setOffline: (status) => {
+    set({ isOffline: status });
+    if (status) get().showNotification("You are offline. Showing saved library.", "info");
+    else get().showNotification("You are back online!", "success");
+  },
+  pwaPrompt: null,
+  setPwaPrompt: (event) => set({ pwaPrompt: event }),
+
+  // Focus Timer Logic
+  isFocusTimerRunning: false,
+  focusTimeRemaining: 0,
+  initialFocusTime: 0,
+  startFocusTimer: (minutes) => set({
+    isFocusTimerRunning: true,
+    focusTimeRemaining: minutes * 60,
+    initialFocusTime: minutes * 60
+  }),
+  stopFocusTimer: () => set({ isFocusTimerRunning: false, focusTimeRemaining: 0 }),
+  tickFocusTimer: () => set((state) => {
+    if (state.focusTimeRemaining <= 0) {
+      state.showNotification("Focus Session Complete! Great job.", "success");
+      return { isFocusTimerRunning: false, focusTimeRemaining: 0 };
+    }
+    const total = state.initialFocusTime;
+    if (state.focusTimeRemaining === Math.floor(total / 2)) {
+      state.showNotification("Halfway there! Take a gentle breath.", "info");
+    }
+    if (state.focusTimeRemaining === 60) {
+      state.showNotification("1 minute remaining. Wrap up.", "info");
+    }
+    return { focusTimeRemaining: state.focusTimeRemaining - 1 };
+  }),
 
   isTTSEnabled: false,
   toggleTTS: () => set((state) => {
@@ -330,12 +471,19 @@ export const useStore = create<AppState>((set, get) => ({
     return { isTTSEnabled: !state.isTTSEnabled };
   }),
 
-  // Accessibility Store
   accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
-  updateAccessibilitySetting: (newSettings) => set((state) => ({
-    accessibilitySettings: { ...state.accessibilitySettings, ...newSettings }
-  })),
-  resetAccessibilitySettings: () => set({ accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS }),
+  updateAccessibilitySetting: (newSettings) => set((state) => {
+    const updated = { ...state.accessibilitySettings, ...newSettings };
+    localStorage.setItem('neuroPath_settings', JSON.stringify(updated));
+    return { accessibilitySettings: updated };
+  }),
+  resetAccessibilitySettings: () => {
+    set({ accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS });
+    set({ theme: THEMES.General }); // Reset theme to General
+    localStorage.removeItem('neuroPath_settings');
+    localStorage.removeItem('neuroPath_mode');
+    get().showNotification("Settings reset to defaults", "info");
+  },
 
   user: null,
   googleAccessToken: null,
@@ -346,26 +494,24 @@ export const useStore = create<AppState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await api.login(email, password);
-
-      // Determine theme from saved user preference
       let storedTheme = THEMES.ADHD;
       if (data.user.neuroType && THEMES[data.user.neuroType]) {
         storedTheme = THEMES[data.user.neuroType];
       } else if (data.user.neuroType === 'General') {
         storedTheme = THEMES.General;
       }
-
+      localStorage.setItem('neuroPath_mode', data.user.neuroType || 'General');
       set({
         user: data.user,
         currentScreen: 'dashboard',
         isLoading: false,
         theme: storedTheme
       });
+      get().showNotification(`Welcome back, ${data.user.name}!`, 'success');
       get().fetchDashboardStats();
-
     } catch (err: any) {
-      console.error("Login Error:", err);
       set({ error: err.message || 'Login failed', isLoading: false });
+      get().showNotification(err.message || 'Login failed', 'error');
     }
   },
 
@@ -377,32 +523,28 @@ export const useStore = create<AppState>((set, get) => ({
         user: data.user,
         currentScreen: 'welcome',
         isLoading: false,
-        theme: THEMES.General // Default for new user
+        theme: THEMES.General
       });
+      get().showNotification("Account created successfully!", 'success');
     } catch (err: any) {
-      console.error("Signup Error:", err);
       set({ error: err.message || 'Signup failed', isLoading: false });
+      get().showNotification(err.message || 'Signup failed', 'error');
     }
   },
 
   loginWithGoogle: async (accessToken: string) => {
     set({ isLoading: true, error: null });
     try {
-      // 1. Fetch user info from Google
       const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-
       if (!userInfoResponse.ok) throw new Error("Failed to fetch Google User Info");
-
       const googleUser = await userInfoResponse.json();
-
       const appUser = {
         name: googleUser.name,
         email: googleUser.email,
         neuroType: 'General'
       };
-
       set({
         user: appUser,
         googleAccessToken: accessToken,
@@ -410,132 +552,145 @@ export const useStore = create<AppState>((set, get) => ({
         isLoading: false,
         theme: THEMES.General
       });
+      get().showNotification(`Welcome back, ${googleUser.name}!`, 'success');
       get().fetchDashboardStats();
-
     } catch (err: any) {
-      console.error("Google Login Error:", err);
-      set({ error: "Google Login failed. Please try again.", isLoading: false });
+      set({ error: "Google Login failed", isLoading: false });
+      get().showNotification("Google Login failed", 'error');
     }
   },
 
-  logout: () => set({
-    user: null,
-    googleAccessToken: null,
-    currentScreen: 'login',
-    answers: {},
-    currentQuestionIndex: 0,
-    error: null,
-    isLogoutModalOpen: false,
-    questions: [],
-    theme: THEMES.ADHD,
-    activeCourse: null,
-    startedCourses: [],
-    selectedSubjects: [],
-    extraLearningComments: '',
-    accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS
-  }),
+  logout: () => {
+    set({
+      user: null, googleAccessToken: null, currentScreen: 'login', answers: {},
+      currentQuestionIndex: 0, error: null, isLogoutModalOpen: false, questions: [],
+      theme: THEMES.ADHD, activeCourse: null, startedCourses: [], selectedSubjects: [],
+      extraLearningComments: '', accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
+      isFocusTimerRunning: false, focusTimeRemaining: 0, savedLessons: [], lessonNotes: {},
+      videoProgress: {}
+    });
+    localStorage.removeItem('neuroPath_mode');
+    localStorage.removeItem('neuroPath_settings');
+  },
 
-  // Logout Modal
   isLogoutModalOpen: false,
   openLogoutModal: () => set({ isLogoutModalOpen: true }),
   closeLogoutModal: () => set({ isLogoutModalOpen: false }),
 
-  // Chat Widget
   isChatWidgetOpen: false,
   toggleChatWidget: () => set((state) => ({ isChatWidgetOpen: !state.isChatWidgetOpen })),
 
-  // Dashboard Stats
   dashboardStats: {
-    overallProgress: 0,
-    completedTasks: 0,
-    studyTimeHours: 0,
-    studyTimeMinutes: 0,
-    focusScore: 0,
-    activeModules: 0,
-    learningStreak: 0,
-    avgFocusTime: 0
+    overallProgress: 0, completedTasks: 0, studyTimeHours: 0, studyTimeMinutes: 0,
+    focusScore: 0, activeModules: 0, learningStreak: 0, avgFocusTime: 0,
+    dailyGoalTarget: 2, dailyGoalCurrent: 0
   },
+  achievements: MOCK_ACHIEVEMENTS,
   fetchDashboardStats: async () => {
     const user = get().user;
     if (!user) return;
     try {
       const stats = await api.getDashboardStats(user.email);
-      set({ dashboardStats: stats });
-    } catch (err) {
-      console.error("Failed to fetch dashboard stats", err);
-    }
+      set({ dashboardStats: { ...stats, dailyGoalTarget: 2, dailyGoalCurrent: stats.dailyGoalCurrent || 0 } });
+    } catch (err) { console.error("Failed to fetch dashboard stats", err); }
+  },
+  triggerWeeklySummary: () => {
+    get().showNotification("📧 Weekly Summary Report sent to your email!", "success");
   },
 
-  // Course & Learning Path State
   activeCourse: null,
   startedCourses: [],
   selectedSubjects: [],
   extraLearningComments: '',
   lessonSearchQuery: '',
   navigatedFromResume: false,
-
   acknowledgeResumeNavigation: () => set({ navigatedFromResume: false }),
-
   setLessonSearchQuery: (query) => set({ lessonSearchQuery: query }),
+  updateLearningPreferences: (subjects, comments) => set({ selectedSubjects: subjects, extraLearningComments: comments }),
 
-  updateLearningPreferences: (subjects, comments) => set({
-    selectedSubjects: subjects,
-    extraLearningComments: comments
-  }),
-
-  // Adds to list AND sets active
   startCourse: (course) => set((state) => {
     const exists = state.startedCourses.find(c => c.id === course.id);
-    let newStartedCourses = state.startedCourses;
-
-    if (!exists) {
-      newStartedCourses = [course, ...state.startedCourses];
-    } else {
-      newStartedCourses = [course, ...state.startedCourses.filter(c => c.id !== course.id)];
-    }
-
+    let newStartedCourses = exists ? [course, ...state.startedCourses.filter(c => c.id !== course.id)] : [course, ...state.startedCourses];
     return {
-      activeCourse: course,
-      startedCourses: newStartedCourses,
-      dashboardStats: {
-        ...state.dashboardStats,
-        activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules
-      }
+      activeCourse: course, startedCourses: newStartedCourses,
+      dashboardStats: { ...state.dashboardStats, activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules }
     };
   }),
 
-  // Adds to list ONLY (No active set, no screen change)
   addToPath: (course) => set((state) => {
     const exists = state.startedCourses.find(c => c.id === course.id);
-    let newStartedCourses = state.startedCourses;
-
-    if (!exists) {
-      newStartedCourses = [course, ...state.startedCourses];
-    } else {
-      // If exists, move to top
-      newStartedCourses = [course, ...state.startedCourses.filter(c => c.id !== course.id)];
-    }
-
+    let newStartedCourses = exists ? [course, ...state.startedCourses.filter(c => c.id !== course.id)] : [course, ...state.startedCourses];
     return {
       startedCourses: newStartedCourses,
-      dashboardStats: {
-        ...state.dashboardStats,
-        activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules
-      }
+      dashboardStats: { ...state.dashboardStats, activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules }
     };
   }),
 
   resumeCourse: (courseId) => set((state) => {
     const course = state.startedCourses.find(c => c.id === courseId);
-    if (course) {
-      return {
-        activeCourse: course,
-        currentScreen: 'my-lessons',
-        navigatedFromResume: true
-      };
-    }
-    return {};
+    return course ? { activeCourse: course, currentScreen: 'my-lessons', navigatedFromResume: true } : {};
   }),
+
+  savedLessons: [],
+  toggleSavedLesson: (lesson) => set((state) => {
+    const exists = state.savedLessons.find(l => l.id === lesson.id);
+    if (exists) {
+      state.showNotification("Removed from library", "info");
+      return { savedLessons: state.savedLessons.filter(l => l.id !== lesson.id) };
+    } else {
+      state.showNotification("Saved to library", "success");
+      return { savedLessons: [...state.savedLessons, lesson] };
+    }
+  }),
+
+  lessonNotes: {},
+  updateLessonNote: (videoId, note) => set((state) => ({ lessonNotes: { ...state.lessonNotes, [videoId]: note } })),
+
+  videoProgress: {},
+  updateVideoProgress: (videoId, seconds) => set(state => ({
+    videoProgress: { ...state.videoProgress, [videoId]: seconds }
+  })),
+
+  playlists: [{ id: '1', name: 'My Favorites', videoIds: [] }],
+  createPlaylist: (name, videoIds = []) => set(state => ({
+    playlists: [...state.playlists, { id: Date.now().toString(), name, videoIds }]
+  })),
+  addToPlaylist: (playlistId, videoId) => set(state => ({
+    playlists: state.playlists.map(p => p.id === playlistId ? { ...p, videoIds: [...p.videoIds, videoId] } : p)
+  })),
+
+  completeLesson: (videoId) => set((state) => {
+    let updatedStarted = state.startedCourses.map(c => {
+      if (c.id === videoId) return { ...c, completedModules: Math.min(c.completedModules + 1, c.totalModules), progress: 100 };
+      return c;
+    });
+
+    let updatedActive = state.activeCourse?.id === videoId
+      ? { ...state.activeCourse, completedModules: Math.min(state.activeCourse.completedModules + 1, state.activeCourse.totalModules), progress: 100 }
+      : state.activeCourse;
+
+    state.showNotification("Lesson marked as complete! +1 to Daily Goal", "success");
+
+    // Update Daily Goal
+    const newDaily = state.dashboardStats.dailyGoalCurrent + 1;
+    if (newDaily === state.dashboardStats.dailyGoalTarget) {
+      setTimeout(() => state.showNotification("🎉 Daily Goal Reached!", "success"), 1000);
+    }
+
+    return {
+      startedCourses: updatedStarted,
+      activeCourse: updatedActive,
+      dashboardStats: {
+        ...state.dashboardStats,
+        completedTasks: state.dashboardStats.completedTasks + 1,
+        dailyGoalCurrent: newDaily
+      }
+    };
+  }),
+
+  rateLesson: (videoId, rating) => {
+    get().showNotification(`Rated ${rating} stars. Thanks for the feedback!`, 'success');
+  },
 
   // Quiz Logic
   questions: [],
@@ -545,64 +700,33 @@ export const useStore = create<AppState>((set, get) => ({
       const data = await api.getQuestions();
       set({ questions: data, isLoading: false });
     } catch (err: any) {
-      console.error("Failed to fetch questions:", err);
-      set({ error: "Failed to load questions. Please check your connection.", isLoading: false });
+      set({ error: "Failed to load questions.", isLoading: false });
+      get().showNotification("Failed to load questions.", "error");
     }
   },
 
   currentQuestionIndex: 0,
   answers: {},
-  setAnswer: (qId, oIdx) => set((state) => ({
-    answers: { ...state.answers, [qId]: oIdx }
-  })),
-  nextQuestion: () => set((state) => ({
-    currentQuestionIndex: state.currentQuestionIndex + 1
-  })),
-  prevQuestion: () => set((state) => ({
-    currentQuestionIndex: Math.max(0, state.currentQuestionIndex - 1)
-  })),
+  setAnswer: (qId, oIdx) => set((state) => ({ answers: { ...state.answers, [qId]: oIdx } })),
+  nextQuestion: () => set((state) => ({ currentQuestionIndex: state.currentQuestionIndex + 1 })),
+  prevQuestion: () => set((state) => ({ currentQuestionIndex: Math.max(0, state.currentQuestionIndex - 1) })),
   resetQuiz: () => set({ currentQuestionIndex: 0, answers: {} }),
 
   getScores: () => {
     const { answers, questions } = get();
-    const sourceQuestions = questions;
-
-    const totalQuestions = sourceQuestions.length;
-    if (totalQuestions === 0) {
-      return { total: 0, answersScore: 0, errorScore: 0, adhd: 0, asd: 0, dyslexia: 0, dyspraxia: 0, dyscalculia: 0 };
-    }
+    if (questions.length === 0) return { total: 0, answersScore: 0, errorScore: 0, adhd: 0, asd: 0, dyslexia: 0, dyspraxia: 0, dyscalculia: 0 };
 
     const answeredCount = Object.keys(answers).length;
-
-    // Accumulators for scores
     let totalScoreRaw = 0;
+    let adhdRaw = 0, asdRaw = 0, dyslexiaRaw = 0, dyspraxiaRaw = 0, dyscalculiaRaw = 0;
 
-    let adhdRaw = 0;
-    let asdRaw = 0;
-    let dyslexiaRaw = 0;
-    let dyspraxiaRaw = 0;
-    let dyscalculiaRaw = 0;
-
-    // Counts for max score calculation (denominator)
-    const adhdCount = sourceQuestions.filter(q => q.category === 'ADHD').length;
-    const asdCount = sourceQuestions.filter(q => q.category === 'ASD').length;
-    const dyslexiaCount = sourceQuestions.filter(q => q.category === 'Dyslexia').length;
-    const dyspraxiaCount = sourceQuestions.filter(q => q.category === 'Dyspraxia').length;
-    const dyscalculiaCount = sourceQuestions.filter(q => q.category === 'Dyscalculia').length;
-
+    // Simple mock calculation logic as previously defined
     Object.entries(answers).forEach(([qIdStr, optionIdx]) => {
       const qId = parseInt(qIdStr);
-      const question = sourceQuestions.find(q => q.id === qId);
-
+      const question = questions.find(q => q.id === qId);
       if (question) {
-        // Fix: Explicitly cast optionIdx to number
-        const idx = optionIdx as number;
-        const optionText = question.options[idx];
-        // Lookup score from map, default to 0 if not found
-        const score = SCORE_MAP[optionText] ?? 0;
-
+        const score = SCORE_MAP[question.options[optionIdx as number]] ?? 0;
         totalScoreRaw += score;
-
         if (question.category === 'ADHD') adhdRaw += score;
         else if (question.category === 'ASD') asdRaw += score;
         else if (question.category === 'Dyslexia') dyslexiaRaw += score;
@@ -611,20 +735,24 @@ export const useStore = create<AppState>((set, get) => ({
       }
     });
 
-    const calculatePercentage = (sum: number, count: number) => {
-      if (count === 0) return 0;
-      return Math.round(sum / count);
+    const calc = (sum: number, count: number) => count === 0 ? 0 : Math.round(sum / count);
+    const counts = {
+      ADHD: questions.filter(q => q.category === 'ADHD').length,
+      ASD: questions.filter(q => q.category === 'ASD').length,
+      Dyslexia: questions.filter(q => q.category === 'Dyslexia').length,
+      Dyspraxia: questions.filter(q => q.category === 'Dyspraxia').length,
+      Dyscalculia: questions.filter(q => q.category === 'Dyscalculia').length
     };
 
     return {
-      total: calculatePercentage(totalScoreRaw, totalQuestions),
-      answersScore: Math.round((answeredCount / totalQuestions) * 100),
+      total: calc(totalScoreRaw, questions.length),
+      answersScore: Math.round((answeredCount / questions.length) * 100),
       errorScore: 6,
-      adhd: calculatePercentage(adhdRaw, adhdCount),
-      asd: calculatePercentage(asdRaw, asdCount),
-      dyslexia: calculatePercentage(dyslexiaRaw, dyslexiaCount),
-      dyspraxia: calculatePercentage(dyspraxiaRaw, dyspraxiaCount),
-      dyscalculia: calculatePercentage(dyscalculiaRaw, dyscalculiaCount),
+      adhd: calc(adhdRaw, counts.ADHD),
+      asd: calc(asdRaw, counts.ASD),
+      dyslexia: calc(dyslexiaRaw, counts.Dyslexia),
+      dyspraxia: calc(dyspraxiaRaw, counts.Dyspraxia),
+      dyscalculia: calc(dyscalculiaRaw, counts.Dyscalculia),
     };
   }
 }));

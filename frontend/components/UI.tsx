@@ -22,6 +22,7 @@ interface MyButtonProps extends React.ComponentProps<typeof AriaButton> {
   type?: 'button' | 'submit' | 'reset';
   isDisabled?: boolean;
   style?: React.CSSProperties;
+  title?: string;
 }
 
 export const Button: React.FC<MyButtonProps> = ({

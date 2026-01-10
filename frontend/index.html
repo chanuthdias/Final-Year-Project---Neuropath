@@ -4,7 +4,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NeuroPath</title>
+  <meta name="theme-color" content="#007bff" />
+  <meta name="description" content="NeuroPath - Adaptive Learning for Neurodivergent Students">
+  <title>NeuroPath | Personalized Learning</title>
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧠</text></svg>">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,6 +35,16 @@
     }
   </script>
   <style>
+    html,
+    body,
+    #root {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      /* Prevent double scrollbars if App div handles scrolling */
+    }
+
     body {
       font-family: 'Inter', sans-serif;
       background-color: #e5e5e5;
@@ -143,6 +157,141 @@
       font-family: 'OpenDyslexic', 'Comic Sans MS', sans-serif !important;
       line-height: 2 !important;
       letter-spacing: 0.05em;
+    }
+
+    /* --- GLOBAL ACCESSIBILITY MODES --- */
+
+    /* 1. Big Text Mode (Global Font Scaling) */
+    html.big-text-mode {
+      font-size: 130%;
+    }
+
+    .big-text-mode .text-xs {
+      font-size: 0.9rem !important;
+    }
+
+    .big-text-mode .text-sm {
+      font-size: 1.1rem !important;
+    }
+
+    .big-text-mode .text-base {
+      font-size: 1.3rem !important;
+    }
+
+    .big-text-mode .text-lg {
+      font-size: 1.5rem !important;
+    }
+
+    .big-text-mode .text-xl {
+      font-size: 1.7rem !important;
+    }
+
+    .big-text-mode .text-2xl {
+      font-size: 2.0rem !important;
+    }
+
+    .big-text-mode svg {
+      width: 1.3em;
+      height: 1.3em;
+    }
+
+    /* Scale icons */
+
+    /* 5. Highlight Links */
+    .highlight-links a,
+    .highlight-links button,
+    .highlight-links [role="button"],
+    .highlight-links [type="button"],
+    .highlight-links [type="submit"] {
+      background-color: #FFFF00 !important;
+      color: #000000 !important;
+      border: 2px solid #000000 !important;
+      padding: 4px 8px !important;
+      text-decoration: underline !important;
+      font-weight: bold !important;
+      box-shadow: none !important;
+    }
+
+    /* 6. Highlight Titles */
+    .highlight-titles h1,
+    .highlight-titles h2,
+    .highlight-titles h3,
+    .highlight-titles h4,
+    .highlight-titles h5,
+    .highlight-titles h6 {
+      background-color: #FFFF00 !important;
+      color: #000000 !important;
+      padding: 2px 6px !important;
+      display: inline-block !important;
+      /* To wrap bg around text only */
+      border-radius: 4px;
+    }
+
+    /* 8b. Hide Images */
+    .hide-images img,
+    .hide-images video,
+    .hide-images [role="img"],
+    .hide-images svg:not(.icon-ui) {
+      /* Exclude generic UI icons if labelled */
+      opacity: 0 !important;
+      /* We use opacity 0 to preserve layout flow, as requested "structure must remain intact" */
+    }
+
+    /* 8c. Stop Animations */
+    .stop-animations *,
+    .stop-animations *::before,
+    .stop-animations *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+
+    /* 8d. Big Cursor */
+    .big-cursor,
+    .big-cursor * {
+      cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewport="0 0 48 48" style="fill:black;stroke:white;stroke-width:2px;"><path d="M12 4 L12 44 L22 32 L34 44 L38 40 L26 28 L40 24 Z" /></svg>') 12 4, auto !important;
+    }
+
+    /* Color Adjustments */
+    .acc-saturation-mono {
+      filter: grayscale(100%);
+    }
+
+    .acc-saturation-high {
+      filter: saturate(200%);
+    }
+
+    .acc-saturation-low {
+      filter: saturate(50%);
+    }
+
+    .acc-invert {
+      filter: invert(100%);
+    }
+
+    /* Re-invert media so they look normal in inverted mode */
+    .acc-invert img,
+    .acc-invert video,
+    .acc-invert .no-invert {
+      filter: invert(100%);
+    }
+
+    .acc-contrast-dark {
+      filter: invert(100%) hue-rotate(180deg) contrast(110%);
+    }
+
+    .acc-contrast-dark img,
+    .acc-contrast-dark video,
+    .acc-contrast-dark .no-invert {
+      filter: invert(100%) hue-rotate(180deg);
+    }
+
+    .acc-contrast-light {
+      filter: contrast(125%);
+    }
+
+    .acc-contrast-high {
+      filter: contrast(150%);
     }
   </style>
   <script type="importmap">
