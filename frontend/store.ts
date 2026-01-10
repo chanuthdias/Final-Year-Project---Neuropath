@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { api } from './utils/api';
 
-type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings' | 'about';
+type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings' | 'about' | 'community' | 'summary';
 
 export type Category = 'ADHD' | 'ASD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General';
 
@@ -60,6 +60,14 @@ export interface Playlist {
   id: string;
   name: string;
   videoIds: string[];
+}
+
+export interface PathVector {
+  audio: number;       // 0-1: Preference for audio/TTS (Dyslexia)
+  pacing: number;      // 0-1: 1 = Fast/Short (ADHD), 0 = Deep/Slow (ASD)
+  nav_aids: number;    // 0-1: Need for clear navigation/large targets (Dyspraxia)
+  math_support: number;// 0-1: Need for visual math aids (Dyscalculia)
+  sensory_load: number;// 0-1: Tolerance for sensory input. Low = Calm Mode (ASD)
 }
 
 // --- Theme Definitions ---
@@ -162,13 +170,13 @@ const SCORE_MAP: Record<string, number> = {
 
 export interface AccessibilitySettings {
   profile: 'ASD' | 'ADHD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General' | null;
-  contentScaling: number; // 100 is default (Scale entire UI)
-  bigTextMode: boolean;   // Independent big text toggle
-  readableFont: boolean;  // Disabled/Hidden feature
+  contentScaling: number; // 100 is default
+  bigTextMode: boolean;
+  readableFont: boolean;
   highlightTitles: boolean;
   highlightLinks: boolean;
   textMagnifier: boolean;
-  fontSize: number; // Used for contentScaling internal logic or supplementary sizing
+  fontSize: number;
   lineHeight: number;
   letterSpacing: number;
   align: 'left' | 'center' | 'right' | null;
@@ -181,6 +189,10 @@ export interface AccessibilitySettings {
   stopAnimations: boolean;
   highlightHover: boolean;
   bigCursor: boolean;
+
+  // New Safety Features
+  sensoryIntensity: number; // 0 to 10
+  noSurpriseMode: boolean;
 }
 
 interface Notification {
@@ -195,10 +207,24 @@ interface AppState {
 
   // Theme & Mode State
   theme: Theme;
+  pathVector: PathVector;
   setMode: (modeName: string) => void;
   initializePreferences: () => void;
   determineTheme: () => void;
   saveNeuroType: (type: string) => Promise<void>;
+
+  // Emotional & Sensory State
+  mood: string | null;
+  setMood: (mood: string) => void;
+  isOverloaded: boolean;
+  setOverloaded: (status: boolean) => void;
+  showConfetti: boolean;
+  triggerConfetti: () => void;
+
+  // Adaptive Logic State
+  videoSkipCount: number;
+  lastVideoSelectTime: number;
+  trackVideoSelection: () => void;
 
   // Notification System
   notification: Notification | null;
@@ -327,6 +353,16 @@ const DEFAULT_ACCESSIBILITY_SETTINGS: AccessibilitySettings = {
   stopAnimations: false,
   highlightHover: false,
   bigCursor: false,
+  sensoryIntensity: 0,
+  noSurpriseMode: false
+};
+
+const DEFAULT_PATH_VECTOR: PathVector = {
+  audio: 0.5,
+  pacing: 0.5,
+  nav_aids: 0.5,
+  math_support: 0.5,
+  sensory_load: 0.5
 };
 
 const MOCK_ACHIEVEMENTS: Achievement[] = [
@@ -340,6 +376,7 @@ export const useStore = create<AppState>((set, get) => ({
   setScreen: (screen) => set({ currentScreen: screen, navigatedFromResume: false }),
 
   theme: THEMES.ADHD,
+  pathVector: DEFAULT_PATH_VECTOR,
 
   // Initialize from LocalStorage
   initializePreferences: () => {
@@ -354,6 +391,13 @@ export const useStore = create<AppState>((set, get) => ({
         set({ accessibilitySettings: { ...DEFAULT_ACCESSIBILITY_SETTINGS, ...JSON.parse(savedSettings) } });
       } catch (e) { console.error("Failed to parse settings", e); }
     }
+
+    const savedVector = localStorage.getItem('neuroPath_vector');
+    if (savedVector) {
+      try {
+        set({ pathVector: JSON.parse(savedVector) });
+      } catch (e) { }
+    }
   },
 
   setMode: (modeName) => {
@@ -362,24 +406,23 @@ export const useStore = create<AppState>((set, get) => ({
     localStorage.setItem('neuroPath_mode', modeName);
 
     const currentSettings = get().accessibilitySettings;
-    // When switching modes, we generally want to reset to defaults appropriate for that mode, 
-    // but keeping specific overrides might be desired. For now, strict mode switch logic:
+    // When switching modes, reset to appropriate defaults
     const newSettings = { ...currentSettings, profile: modeName as any };
 
-    // Apply presets based on Mode Requirements (Examples)
+    // Mode-specific presets
     if (modeName === 'Dyslexia') {
-      // newSettings.readableFont = true; // Disabled per requirements
       newSettings.readingGuide = true;
     } else if (modeName === 'ASD') {
-      newSettings.muteSounds = false; // User can manually enable
+      newSettings.muteSounds = false;
       newSettings.stopAnimations = true;
       newSettings.contrast = 'light';
+      newSettings.sensoryIntensity = 5; // Default safe sensory level
     } else if (modeName === 'ADHD') {
       newSettings.highlightHover = true;
     } else if (modeName === 'General') {
-      // Reset specific toggles to default if switching to General
       newSettings.stopAnimations = false;
       newSettings.muteSounds = false;
+      newSettings.sensoryIntensity = 0;
     }
 
     set({ accessibilitySettings: newSettings });
@@ -402,7 +445,34 @@ export const useStore = create<AppState>((set, get) => ({
     const selectedTheme = max.score > 0 && THEMES[max.id] ? THEMES[max.id] : THEMES.General;
     const modeId = max.score > 0 ? max.id : 'General';
 
-    set({ theme: selectedTheme });
+    // Calculate Path Vector based on scores (0-100 mapped to 0-1)
+    const newVector: PathVector = {
+      audio: scores.dyslexia / 100,
+      pacing: scores.adhd / 100,
+      nav_aids: Math.max(scores.dyspraxia, scores.adhd) / 100,
+      math_support: scores.dyscalculia / 100,
+      sensory_load: Math.max(0, 1 - (scores.asd / 100))
+    };
+
+    set({ theme: selectedTheme, pathVector: newVector });
+    localStorage.setItem('neuroPath_vector', JSON.stringify(newVector));
+
+    // Also auto-configure accessibility settings based on vector
+    const currentSettings = get().accessibilitySettings;
+    const autoSettings = { ...currentSettings };
+
+    if (newVector.sensory_load < 0.4) {
+      autoSettings.stopAnimations = true;
+      autoSettings.sensoryIntensity = 7; // High sensory protection
+    }
+    if (newVector.nav_aids > 0.6) {
+      autoSettings.highlightLinks = true;
+      autoSettings.bigCursor = true;
+    }
+
+    set({ accessibilitySettings: autoSettings });
+    localStorage.setItem('neuroPath_settings', JSON.stringify(autoSettings));
+
     get().saveNeuroType(modeId);
     localStorage.setItem('neuroPath_mode', modeId);
   },
@@ -417,6 +487,50 @@ export const useStore = create<AppState>((set, get) => ({
         console.error("Failed to save neuroType preference", err);
       }
     }
+  },
+
+  // Mood & Sensory
+  mood: null,
+  setMood: (mood) => set({ mood }),
+  isOverloaded: false,
+  setOverloaded: (status) => set({ isOverloaded: status }),
+  showConfetti: false,
+  triggerConfetti: () => {
+    // Respect ASD settings - avoid overwhelming
+    const { theme } = get();
+    if (theme.name === 'ASD') return;
+    set({ showConfetti: true });
+    setTimeout(() => set({ showConfetti: false }), 4000);
+  },
+
+  // Auto-switch Logic
+  videoSkipCount: 0,
+  lastVideoSelectTime: 0,
+  trackVideoSelection: () => {
+    const now = Date.now();
+    const last = get().lastVideoSelectTime;
+    const diff = now - last;
+
+    // If selected another video within 30 seconds
+    if (diff < 30000 && last !== 0) {
+      const newCount = get().videoSkipCount + 1;
+      set({ videoSkipCount: newCount });
+
+      if (newCount >= 3) {
+        // Trigger auto-adaptation
+        const currentVec = get().pathVector;
+        const adaptedVec = {
+          ...currentVec,
+          pacing: Math.min(1, currentVec.pacing + 0.2),
+          sensory_load: Math.max(0, currentVec.sensory_load - 0.2)
+        };
+        set({ pathVector: adaptedVec, videoSkipCount: 0 });
+        get().showNotification("Adapting content to be shorter and calmer.", "info");
+      }
+    } else {
+      set({ videoSkipCount: 0 });
+    }
+    set({ lastVideoSelectTime: now });
   },
 
   notification: null,
@@ -507,7 +621,9 @@ export const useStore = create<AppState>((set, get) => ({
         isLoading: false,
         theme: storedTheme
       });
-      get().showNotification(`Welcome back, ${data.user.name}!`, 'success');
+
+      const mood = get().mood;
+      get().showNotification(`Welcome back, ${data.user.name}! ${mood ? 'We see you\'re feeling ' + mood : ''}`, 'success');
       get().fetchDashboardStats();
     } catch (err: any) {
       set({ error: err.message || 'Login failed', isLoading: false });
@@ -567,7 +683,7 @@ export const useStore = create<AppState>((set, get) => ({
       theme: THEMES.ADHD, activeCourse: null, startedCourses: [], selectedSubjects: [],
       extraLearningComments: '', accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
       isFocusTimerRunning: false, focusTimeRemaining: 0, savedLessons: [], lessonNotes: {},
-      videoProgress: {}
+      videoProgress: {}, mood: null
     });
     localStorage.removeItem('neuroPath_mode');
     localStorage.removeItem('neuroPath_settings');
@@ -676,6 +792,8 @@ export const useStore = create<AppState>((set, get) => ({
     if (newDaily === state.dashboardStats.dailyGoalTarget) {
       setTimeout(() => state.showNotification("🎉 Daily Goal Reached!", "success"), 1000);
     }
+
+    state.triggerConfetti();
 
     return {
       startedCourses: updatedStarted,

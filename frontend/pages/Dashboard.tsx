@@ -19,7 +19,8 @@ import {
   Sun,
   Award,
   Mail,
-  CalendarCheck
+  CalendarCheck,
+  HelpCircle
 } from 'lucide-react';
 import { speak } from '../utils/speech';
 import { DashboardLayout } from '../components/DashboardLayout';
@@ -32,7 +33,7 @@ export const Dashboard: React.FC = () => {
   const {
     user, isTTSEnabled, theme, dashboardStats, fetchDashboardStats,
     activeCourse, setScreen, resumeCourse, updateLearningPreferences,
-    achievements, triggerWeeklySummary
+    achievements, triggerWeeklySummary, mood
   } = useStore();
 
   const [showSubjectModal, setShowSubjectModal] = useState(false);
@@ -58,6 +59,7 @@ export const Dashboard: React.FC = () => {
   };
 
   const viewingSubject = SUBJECTS.find(s => s.id === viewingSubjectId);
+  const moodMessage = mood && mood !== 'Skipped' ? `We hope your day gets even better!` : `Your personalized learning dashboard.`;
 
   return (
     <DashboardLayout>
@@ -66,7 +68,10 @@ export const Dashboard: React.FC = () => {
           <h1 className="text-3xl font-bold mb-1" style={{ color: theme.primaryText }}>
             Welcome back , <span style={{ color: theme.highlight }}>{user?.name || 'Student'}</span>
           </h1>
-          <p className="text-lg" style={{ color: theme.secondaryText }}>Your personalized learning dashboard.</p>
+          <p className="text-lg flex items-center gap-2" style={{ color: theme.secondaryText }}>
+            {mood && mood !== 'Skipped' && <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded-full font-bold">Feeling {mood}</span>}
+            {moodMessage}
+          </p>
         </div>
         <Button
           variant="secondary"
@@ -158,36 +163,20 @@ export const Dashboard: React.FC = () => {
 
       <hr className="mb-8" style={{ borderColor: theme.progressTrack }} />
 
-      {/* Stats Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <div className="rounded-xl p-6 flex flex-col justify-between h-32 relative" style={{ backgroundColor: theme.cardBg, border: `1px solid ${theme.progressTrack}` }}>
-          <div className="flex justify-between items-start">
-            <div className="font-bold" style={{ color: theme.secondaryText }}>Active Modules</div>
-            <BookOpen className="w-5 h-5" style={{ color: theme.highlight }} />
-          </div>
-          <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>{dashboardStats.activeModules}</div>
-        </div>
-
-        <div className="rounded-xl p-6 flex flex-col justify-between h-32 relative" style={{ backgroundColor: theme.cardBg, border: `1px solid ${theme.progressTrack}` }}>
-          <div className="flex justify-between items-start">
-            <div className="font-bold" style={{ color: theme.secondaryText }}>Streak</div>
-            <ClipboardList className="w-5 h-5" style={{ color: theme.progressBar }} />
-          </div>
-          <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>{dashboardStats.learningStreak} Days</div>
-        </div>
-
-        <div className="rounded-xl p-6 flex flex-col justify-between h-32 relative" style={{ backgroundColor: theme.cardBg, border: `1px solid ${theme.progressTrack}` }}>
-          <div className="flex justify-between items-start">
-            <div className="font-bold" style={{ color: theme.secondaryText }}>Avg. Focus</div>
-            <TargetIcon className="w-5 h-5" style={{ color: theme.progressBar }} />
-          </div>
-          <div className="text-4xl font-extrabold" style={{ color: theme.primaryText }}>{dashboardStats.avgFocusTime} min</div>
-        </div>
-      </div>
-
-      {/* Continue Learning or Start New */}
+      {/* Active Learning Card with Why Tooltip */}
       {activeCourse ? (
-        <div className="rounded-2xl p-8 border shadow-sm transition-all animate-in fade-in" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+        <div className="rounded-2xl p-8 border shadow-sm transition-all animate-in fade-in relative group" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+
+          <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="group/tooltip relative">
+              <HelpCircle className="w-5 h-5 text-gray-300 hover:text-blue-500 cursor-help" />
+              <div className="absolute right-0 bottom-full mb-2 w-64 bg-black/80 text-white text-xs p-3 rounded-lg backdrop-blur-sm pointer-events-none opacity-0 group-hover/tooltip:opacity-100 transition-opacity z-10">
+                <strong>Why this recommendation?</strong><br />
+                Matches your interest in {activeCourse.title} and fits your current pacing preference.
+              </div>
+            </div>
+          </div>
+
           <div className="flex justify-between items-center mb-4">
             <div>
               <h2 className="text-2xl font-bold" style={{ color: theme.primaryText }}>Continue Learning</h2>
@@ -207,10 +196,6 @@ export const Dashboard: React.FC = () => {
               <div className="w-full h-3 rounded-full overflow-hidden" style={{ backgroundColor: theme.progressTrack }}>
                 <div className="h-full rounded-full transition-all duration-1000" style={{ backgroundColor: theme.progressBar, width: `${activeCourse.progress}%` }}></div>
               </div>
-              <div className="flex items-center gap-2 mt-1">
-                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: theme.progressBar }}></div>
-                <span className="text-xs font-bold" style={{ color: theme.secondaryText }}>In Progress</span>
-              </div>
             </div>
           </div>
         </div>
@@ -227,7 +212,7 @@ export const Dashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Modal logic remains same (omitted for brevity as it's large and unchanged logic) */}
+      {/* Modal (Unchanged) */}
       {showSubjectModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in">
           <div className="bg-white rounded-[30px] w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl relative overflow-hidden">

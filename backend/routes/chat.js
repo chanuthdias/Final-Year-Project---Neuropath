@@ -5,23 +5,29 @@ const router = express.Router();
 
 // Initialize the client with the server-side API key
 // Updated to use process.env.API_KEY to match strict guidelines
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 router.post('/', async (req, res) => {
-    const { contents } = req.body;
+    const { contents, systemContext } = req.body;
 
     try {
         // Set headers for Server-Sent Events / Streaming response
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.setHeader('Transfer-Encoding', 'chunked');
 
+        // Construct dynamic system instruction based on client feedback
+        let baseInstruction = `You are NeuroPath AI, a helpful, empathetic learning assistant designed to support neurodivergent students.
+        Provide simple, clear explanations suitable for neurodivergent learning styles.`;
+
+        if (systemContext) {
+            baseInstruction += `\nUSER PROFILE CONTEXT: ${systemContext}`;
+        }
+
         const responseStream = await ai.models.generateContentStream({
             model: 'gemini-3-flash-preview',
             contents: contents, // Pass the full conversation history
             config: {
-                systemInstruction: `You are NeuroPath AI, a helpful, empathetic learning assistant designed to support neurodivergent students (ADHD, ASD, Dyslexia). 
-                Provide simple, clear explanations suitable for neurodivergent learning styles.
-                Keep answers concise, structured, and easy to read.`,
+                systemInstruction: baseInstruction,
             },
         });
 

@@ -12,12 +12,16 @@ import { Insights } from './pages/Insights';
 import { MyLessons } from './pages/MyLessons';
 import { Settings } from './pages/Settings';
 import { About } from './pages/About';
+import { Community } from './pages/Community';
+import { Summary } from './pages/Summary';
 import { useStore } from './store';
 import { Toast } from './components/Toast';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
+import { SensorySafety } from './components/SensorySafety';
+import { VictoryConfetti } from './components/VictoryConfetti';
 
 const App: React.FC = () => {
-  const { currentScreen, accessibilitySettings, initializePreferences, setOffline, setPwaPrompt } = useStore();
+  const { currentScreen, accessibilitySettings, initializePreferences, setOffline, setPwaPrompt, setScreen, showNotification } = useStore();
 
   useEffect(() => {
     initializePreferences();
@@ -34,6 +38,32 @@ const App: React.FC = () => {
       setPwaPrompt(e);
     };
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+
+    // Voice Navigation (Simple Implementation)
+    // @ts-ignore
+    if (window.webkitSpeechRecognition) {
+      // @ts-ignore
+      const recognition = new window.webkitSpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.lang = 'en-US';
+
+      recognition.onresult = (event: any) => {
+        const lastResult = event.results[event.results.length - 1];
+        const command = lastResult[0].transcript.trim().toLowerCase();
+
+        console.log("Voice Command:", command);
+
+        if (command.includes('dashboard')) { setScreen('dashboard'); showNotification("Navigating to Dashboard", "info"); }
+        else if (command.includes('lessons') || command.includes('library')) { setScreen('my-lessons'); showNotification("Opening Library", "info"); }
+        else if (command.includes('settings')) { setScreen('settings'); showNotification("Opening Settings", "info"); }
+        else if (command.includes('path')) { setScreen('learning-path'); showNotification("Opening Learning Path", "info"); }
+      };
+
+      // Only start if explicitly enabled in future (privacy), 
+      // for now we just initialize logic but don't start to avoid mic permission spam on load
+      // recognition.start(); 
+    }
 
     return () => {
       window.removeEventListener('online', handleOnline);
@@ -65,6 +95,8 @@ const App: React.FC = () => {
       case 'my-lessons': return <MyLessons />;
       case 'settings': return <Settings />;
       case 'about': return <About />;
+      case 'community': return <Community />;
+      case 'summary': return <Summary />;
       default: return <Login />;
     }
   };
@@ -95,6 +127,7 @@ const App: React.FC = () => {
 
   return (
     <div
+      id="app-wrapper"
       className={globalClasses}
       style={{
         // Content Scaling (Zoom) - distinct from Big Text Mode
@@ -109,8 +142,11 @@ const App: React.FC = () => {
         letterSpacing: `${accessibilitySettings.letterSpacing === 100 ? 'normal' : (accessibilitySettings.letterSpacing - 100) / 500 + 'em'}`
       }}
     >
+      <SensorySafety />
+      <VictoryConfetti />
       <Toast />
       <PWAInstallPrompt />
+
       {/* Wrapper to handle key-based animations for page transitions */}
       <div key={currentScreen} className="animate-in fade-in slide-in-from-bottom-2 duration-500 w-full h-full">
         {renderScreen()}

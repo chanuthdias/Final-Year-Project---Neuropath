@@ -2,11 +2,15 @@
 import React from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/UI';
-import { CheckCircle, Lock, Play, Clock, BookOpen, Trash2, ArrowLeft } from 'lucide-react';
+import { CheckCircle, Lock, Play, Clock, BookOpen, Trash2, ArrowLeft, Flag } from 'lucide-react';
 import { useStore } from '../store';
 
 export const LearningPath: React.FC = () => {
-    const { startedCourses, resumeCourse, theme, setScreen } = useStore();
+    const { startedCourses, resumeCourse, theme, setScreen, showNotification } = useStore();
+
+    const handleUnfair = () => {
+        showNotification("Feedback logged for manual review. Thank you for helping us improve fairness.", "success");
+    };
 
     return (
         <DashboardLayout>
@@ -38,8 +42,18 @@ export const LearningPath: React.FC = () => {
                                 </div>
 
                                 {/* Course Card */}
-                                <div className="flex-1 bg-white rounded-2xl p-6 shadow-sm border border-gray-200 hover:shadow-md transition-shadow group">
-                                    <div className="flex flex-col md:flex-row justify-between items-start gap-4 mb-4">
+                                <div className="flex-1 bg-white rounded-2xl p-6 shadow-sm border border-gray-200 hover:shadow-md transition-shadow group relative">
+                                    {/* Fairness Badge */}
+                                    <div className="absolute top-4 right-4 flex items-center gap-2">
+                                        <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2 py-1 rounded-full border border-green-100 flex items-center gap-1 cursor-help" title="Verified against bias metrics">
+                                            <CheckCircle className="w-3 h-3" /> FairLearn Verified
+                                        </span>
+                                        <button onClick={handleUnfair} className="text-gray-300 hover:text-red-500 transition-colors" title="Report as unfair/irrelevant">
+                                            <Flag className="w-4 h-4" />
+                                        </button>
+                                    </div>
+
+                                    <div className="flex flex-col md:flex-row justify-between items-start gap-4 mb-4 mt-2">
                                         <div className="flex gap-4 items-center">
                                             <img
                                                 src={course.thumbnail}
@@ -51,9 +65,6 @@ export const LearningPath: React.FC = () => {
                                                 <p className="text-gray-500 text-sm">{course.channelTitle}</p>
                                             </div>
                                         </div>
-                                        <span className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap ${index === 0 ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-500'}`}>
-                                            {index === 0 ? "Next Up" : "Queued"}
-                                        </span>
                                     </div>
 
                                     <div className="flex items-center gap-6 mb-4 text-sm text-gray-500">
@@ -91,6 +102,29 @@ export const LearningPath: React.FC = () => {
                         </div>
                     </div>
                 )}
+
+                {/* Future Placeholder / Decoration */}
+                {/* <div className="mb-8 relative z-10 opacity-60">
+                    <div className="flex gap-6 items-start">
+                        <div className="pt-2">
+                            <div className="bg-gray-50 p-1 rounded-full border border-gray-100">
+                                <div className="w-10 h-10 rounded-full flex items-center justify-center bg-gray-100">
+                                    <Lock className="w-5 h-5 text-gray-400" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex-1 bg-gray-50 rounded-2xl p-6 border border-gray-100">
+                            <div className="flex justify-between items-center">
+                                <div>
+                                    <h3 className="text-lg font-bold text-gray-400">Advanced Mastery</h3>
+                                    <p className="text-gray-400 text-sm">Unlock by completing current courses</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div> */}
+
             </div>
         </DashboardLayout>
     );

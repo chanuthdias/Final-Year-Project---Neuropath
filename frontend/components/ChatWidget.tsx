@@ -1,3 +1,4 @@
+
 import React, { useState, useRef, useEffect } from 'react';
 import { useStore } from '../store';
 import { Bot, X, Send, RefreshCcw, Minimize2 } from 'lucide-react';
@@ -12,7 +13,7 @@ interface Message {
 }
 
 export const ChatWidget: React.FC = () => {
-  const { isChatWidgetOpen, toggleChatWidget, user, isTTSEnabled, theme, accessibilitySettings } = useStore();
+  const { isChatWidgetOpen, toggleChatWidget, user, isTTSEnabled, theme, accessibilitySettings, pathVector } = useStore();
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -61,6 +62,14 @@ export const ChatWidget: React.FC = () => {
       parts: [{ text: promptForBackend }]
     });
 
+    // Construct system context from PathVector
+    const systemContext = `
+      Adaptive Profile:
+      - Pacing Preference: ${pathVector.pacing > 0.6 ? 'Fast, concise' : 'Normal, detailed'}
+      - Math Support: ${pathVector.math_support > 0.5 ? 'High (Visual)' : 'Standard'}
+      - Sensory Load: ${pathVector.sensory_load < 0.4 ? 'Low (Calm)' : 'Standard'}
+    `;
+
     setMessages(prev => [...prev, userMsg]);
     setInputValue('');
     setIsLoading(true);
@@ -72,7 +81,7 @@ export const ChatWidget: React.FC = () => {
       const response = await fetch('http://localhost:5000/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: historyPayload }),
+        body: JSON.stringify({ contents: historyPayload, systemContext: systemContext }),
       });
 
       if (!response.ok) throw new Error("Backend connection failed");
@@ -162,7 +171,7 @@ export const ChatWidget: React.FC = () => {
                 <span className="text-[10px] text-blue-100 opacity-90">Assistant</span>
               </div>
             </div>
-            <button onClick={toggleChatWidget} className="hover:bg-white/10 p-1.5 rounded-lg transition-colors">
+            <button onClick={toggleChatWidget} aria-label="Minimize Chat" className="hover:bg-white/10 p-1.5 rounded-lg transition-colors">
               <Minimize2 className="w-4 h-4" />
             </button>
           </div>
@@ -203,11 +212,13 @@ export const ChatWidget: React.FC = () => {
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={handleKeyDown}
                 disabled={isLoading}
+                aria-label="Chat Input"
               />
               <button
                 onClick={() => handleSendMessage()}
                 disabled={!inputValue.trim() || isLoading}
                 className={`p-2 rounded-full transition-all ${inputValue.trim() ? 'bg-[#007bff] text-white shadow-md' : 'bg-gray-200 text-gray-400'}`}
+                aria-label="Send Message"
               >
                 <Send className="w-3.5 h-3.5" />
               </button>

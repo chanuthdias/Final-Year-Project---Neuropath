@@ -19,7 +19,8 @@ export const MyLessons: React.FC = () => {
       addToPath, activeCourse, startedCourses, selectedSubjects, extraLearningComments,
       navigatedFromResume, acknowledgeResumeNavigation, showNotification, isOffline,
       savedLessons, toggleSavedLesson, lessonNotes, updateLessonNote, completeLesson,
-      rateLesson, theme, accessibilitySettings, user
+      rateLesson, theme, accessibilitySettings, user,
+      trackVideoSelection, pathVector
    } = useStore();
 
    // --- Search & Library State ---
@@ -206,17 +207,24 @@ export const MyLessons: React.FC = () => {
         Channel: ${selectedVideo.channelTitle}
         Description: ${selectedVideo.description}
         User NeuroType: ${user?.neuroType || 'General'}
-        
-        System: You are a helpful AI tutor embedded in a video learning platform. 
-        Keep answers short, structured, and easy to read. 
-        If the user asks for a quiz, generate 3 multiple choice questions.
+      `;
+
+      // Construct system context from PathVector
+      const systemContext = `
+        Adaptive Profile:
+        - Pacing Preference: ${pathVector.pacing > 0.6 ? 'Fast, concise, bullet points' : 'Detailed, slow, explanatory'}
+        - Math Support: ${pathVector.math_support > 0.5 ? 'High (Use visual examples)' : 'Standard'}
+        - Sensory Load: ${pathVector.sensory_load < 0.4 ? 'Low (Avoid metaphor overload)' : 'Standard'}
       `;
 
       try {
          const response = await fetch('http://localhost:5000/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: context + "\nUser Request: " + prompt }] }] }),
+            body: JSON.stringify({
+               contents: [{ role: 'user', parts: [{ text: context + "\nUser Request: " + prompt }] }],
+               systemContext: systemContext
+            }),
          });
 
          const reader = response.body?.getReader();
@@ -256,6 +264,7 @@ export const MyLessons: React.FC = () => {
 
    // --- Handlers ---
    const handleVideoSelect = (video: Lesson) => {
+      trackVideoSelection(); // Track for auto-adaption
       setSelectedVideo(video);
       setRating(0);
       setIsFocusMode(false);
