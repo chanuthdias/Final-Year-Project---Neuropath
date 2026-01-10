@@ -207,7 +207,7 @@ export const Dashboard: React.FC = () => {
               <h2 className="text-2xl font-bold" style={{ color: theme.primaryText }}>Continue Learning</h2>
               <p className="text-sm font-medium" style={{ color: theme.secondaryText }}>Pick up where you left off</p>
             </div>
-            <Button variant="outline" className="!rounded-full" onPress={() => resumeCourse(activeCourse.id)}>
+            <Button variant="outline" onPress={() => resumeCourse(activeCourse.id)} className="!py-2 !px-4 text-sm whitespace-nowrap !rounded-lg w-full md:w-auto">
               Resume Course
             </Button>
           </div>

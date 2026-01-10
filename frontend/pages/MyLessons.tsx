@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/UI';
-import { Play, CheckSquare, ArrowLeft, Search, Youtube, RefreshCcw, BookOpen, Clock, Calendar } from 'lucide-react';
+import { Play, CheckSquare, ArrowLeft, Search, Youtube, RefreshCcw, BookOpen, Clock, Calendar, PlusCircle } from 'lucide-react';
 import { useStore } from '../store';
 import { speak } from '../utils/speech';
 import { api } from '../utils/api';
@@ -24,10 +24,13 @@ export const MyLessons: React.FC = () => {
       googleAccessToken,
       lessonSearchQuery,
       setLessonSearchQuery,
-      startCourse,
+      addToPath,
       activeCourse,
+      startedCourses, // Added to check for existence
       selectedSubjects,
-      extraLearningComments
+      extraLearningComments,
+      navigatedFromResume,
+      acknowledgeResumeNavigation
    } = useStore();
 
    const [query, setQuery] = useState('');
@@ -35,10 +38,9 @@ export const MyLessons: React.FC = () => {
    const [selectedVideo, setSelectedVideo] = useState<Lesson | null>(null);
    const [isLoading, setIsLoading] = useState(false);
 
-   // Check if we are "Resuming" an active course
+   // Auto-Select Logic: Only when resuming intentionally
    useEffect(() => {
-      if (activeCourse) {
-         // Mocking the "Video object" from the activeCourse data to show the Detail View
+      if (navigatedFromResume && activeCourse && !selectedVideo) {
          const videoFromStore: Lesson = {
             id: activeCourse.id,
             title: activeCourse.title,
@@ -48,12 +50,15 @@ export const MyLessons: React.FC = () => {
             publishTime: new Date(activeCourse.startedAt).getFullYear().toString()
          };
          setSelectedVideo(videoFromStore);
+         acknowledgeResumeNavigation(); // Reset flag so going back to search doesn't loop
       }
-   }, [activeCourse]);
+   }, [navigatedFromResume, activeCourse, acknowledgeResumeNavigation]);
 
-   // Initial Auto Search Logic
+   // Initial Auto Search Logic (only if not resuming)
    useEffect(() => {
-      // 1. If we have a specific search query passed (e.g. from Dashboard module click), use it
+      if (navigatedFromResume) return; // Skip search if we are about to play a video
+
+      // 1. If we have a specific search query passed
       if (lessonSearchQuery) {
          setQuery(lessonSearchQuery);
          handleSearchInternal(lessonSearchQuery);
@@ -61,21 +66,18 @@ export const MyLessons: React.FC = () => {
          return;
       }
 
-      // 2. If we have selected subjects/comments (from Dashboard Start Path), construct a query
+      // 2. If we have selected subjects/comments, construct a query
       if (selectedSubjects.length > 0 || extraLearningComments) {
          let constructedQuery = "";
 
-         // Prioritize specific comments
          if (extraLearningComments) {
             constructedQuery += extraLearningComments + " ";
          }
 
-         // Add first 2 selected subjects to avoid query being too long/confusing
          if (selectedSubjects.length > 0) {
             constructedQuery += selectedSubjects.slice(0, 2).join(" ") + " ";
          }
 
-         // Add context
          constructedQuery += "course tutorial";
 
          setQuery(constructedQuery.trim());
@@ -83,17 +85,18 @@ export const MyLessons: React.FC = () => {
          return;
       }
 
-      // 3. Fallback default if nothing is selected and no video is active
+      // 3. Fallback default
       if (videos.length === 0 && !activeCourse) {
          handleSearchInternal("Science Technology Education");
       }
-   }, [lessonSearchQuery, selectedSubjects, extraLearningComments]);
+   }, [lessonSearchQuery, selectedSubjects, extraLearningComments, navigatedFromResume]);
 
    const handleSearchInternal = async (searchQuery: string) => {
       if (!searchQuery.trim()) return;
       setIsLoading(true);
-      // Don't clear selectedVideo if we are just searching in background, 
-      // but here we usually search to find videos to select.
+      // Note: We don't clear selectedVideo here to allow searching while watching, 
+      // but the UI structure toggles between view 1 and 2. 
+      // If searching, we usually want to see results.
       if (!activeCourse) setSelectedVideo(null);
 
       try {
@@ -130,6 +133,7 @@ export const MyLessons: React.FC = () => {
          }
 
          setVideos(results);
+         setSelectedVideo(null); // Force back to list view on new search
       } catch (error) {
          console.error("Failed to search videos", error);
          setVideos([]);
@@ -150,24 +154,36 @@ export const MyLessons: React.FC = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
    };
 
-   const handleStartThisCourse = () => {
+   const handleResumeActive = () => {
+      if (!activeCourse) return;
+      const videoFromStore: Lesson = {
+         id: activeCourse.id,
+         title: activeCourse.title,
+         description: "Continue where you left off...",
+         thumbnail: activeCourse.thumbnail,
+         channelTitle: activeCourse.channelTitle,
+         publishTime: new Date(activeCourse.startedAt).getFullYear().toString()
+      };
+      setSelectedVideo(videoFromStore);
+   };
+
+   const handleAddToPath = () => {
       if (!selectedVideo) return;
 
-      // Start course in store (adds to history and sets as active)
-      startCourse({
+      addToPath({
          id: selectedVideo.id,
          title: selectedVideo.title,
          thumbnail: selectedVideo.thumbnail,
          channelTitle: selectedVideo.channelTitle,
          progress: 0,
-         totalModules: 10, // Mock data
+         totalModules: 10,
          completedModules: 0,
          startedAt: new Date().toISOString()
       });
 
-      speak("Course started. Added to your learning path.", isTTSEnabled);
-      // Stay on this page or go to dashboard? 
-      // Usually stay to watch.
+      speak("Course added to your learning path. Taking you back to search.", isTTSEnabled);
+
+      setSelectedVideo(null);
    };
 
    const renderTimeline = () => (
@@ -213,12 +229,12 @@ export const MyLessons: React.FC = () => {
       <DashboardLayout>
          {/* Breadcrumb / Back Navigation */}
          <div className="flex items-center gap-4 mb-6 cursor-pointer" onClick={() => {
-            if (selectedVideo && !activeCourse) setSelectedVideo(null); // Go back to search if not locked in active course
-            else setScreen('dashboard');
+            if (selectedVideo) setSelectedVideo(null); // Go back to search
+            else setScreen('dashboard'); // Go to dashboard
          }}>
             <ArrowLeft className="text-black w-6 h-6" />
             <span className="font-bold text-lg">
-               {selectedVideo && !activeCourse ? 'Back to Search' : 'Back to Dashboard'}
+               {selectedVideo ? 'Back to Search' : 'Back to Dashboard'}
             </span>
          </div>
 
@@ -250,6 +266,27 @@ export const MyLessons: React.FC = () => {
                      </Button>
                   </div>
                </form>
+
+               {/* Active Course Resume Banner */}
+               {activeCourse && !isLoading && (
+                  <div className="max-w-4xl mx-auto mb-12 p-4 bg-white border border-blue-100 rounded-xl shadow-sm flex flex-col md:flex-row justify-between items-center gap-4 animate-in fade-in slide-in-from-top-4">
+                     <div className="flex items-center gap-4 w-full md:w-auto">
+                        <div className="w-20 h-12 bg-gray-200 rounded overflow-hidden shrink-0">
+                           <img src={activeCourse.thumbnail} alt={activeCourse.title} className="w-full h-full object-cover" />
+                        </div>
+                        <div className="flex-1">
+                           <div className="font-bold text-sm text-gray-900 line-clamp-1">Continue: {activeCourse.title}</div>
+                           <div className="text-xs text-gray-500 flex items-center gap-2">
+                              <span className="text-[#007bff] font-bold">{activeCourse.progress}% Complete</span>
+                              <span>• {activeCourse.channelTitle}</span>
+                           </div>
+                        </div>
+                     </div>
+                     <Button variant="outline" onPress={handleResumeActive} className="!py-2 !px-4 text-sm whitespace-nowrap !rounded-lg w-full md:w-auto">
+                        Resume Course
+                     </Button>
+                  </div>
+               )}
 
                {isLoading && (
                   <div className="flex flex-col items-center justify-center py-20">
@@ -303,18 +340,20 @@ export const MyLessons: React.FC = () => {
          ) : (
             /* VIEW 2: Detail View */
             <div className="animate-in fade-in slide-in-from-right-8 duration-500">
-               <div className="flex justify-between items-start mb-6">
+               <div className="flex flex-col md:flex-row justify-between items-start mb-6 gap-4">
                   <div>
-                     <h1 className="text-3xl md:text-4xl font-bold text-black mb-2 leading-tight">{selectedVideo.title}</h1>
+                     <h1 className="text-2xl md:text-4xl font-bold text-black mb-2 leading-tight">{selectedVideo.title}</h1>
                      <p className="text-gray-500 text-lg max-w-3xl line-clamp-2">{selectedVideo.description}</p>
                   </div>
-                  {/* START COURSE BUTTON - Only show if not already active */}
-                  {activeCourse?.id !== selectedVideo.id && (
+
+                  {/* Conditionally Render Add Button: Only if NOT in path */}
+                  {!startedCourses.some(c => c.id === selectedVideo.id) && (
                      <Button
-                        onPress={handleStartThisCourse}
-                        className="!bg-[#007bff] hover:!bg-blue-600 !px-8 !py-4 !rounded-full text-lg shadow-xl shadow-blue-500/30 whitespace-nowrap"
+                        onPress={handleAddToPath}
+                        className="!bg-[#007bff] hover:!bg-blue-600 !px-8 !py-4 !rounded-full text-lg shadow-xl shadow-blue-500/30 whitespace-nowrap flex items-center gap-2"
                      >
-                        Start This Course <Play className="ml-2 w-5 h-5 fill-white" />
+                        <PlusCircle className="w-5 h-5 text-white" />
+                        Add to Learning Path
                      </Button>
                   )}
                </div>

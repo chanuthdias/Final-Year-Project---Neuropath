@@ -1,122 +1,95 @@
+
 import React from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
-import { TrendingUp, Award, Zap, Target } from 'lucide-react';
+import { TrendingUp, Award, Zap, Target, GraduationCap } from 'lucide-react';
+import { useStore } from '../store';
 
 export const Progress: React.FC = () => {
+  const { theme } = useStore();
+
+  const skills = [
+    { name: 'Problem Solving', score: 75, target: 90, color: 'bg-emerald-500' },
+    { name: 'Code Comprehension', score: 82, target: 85, color: 'bg-indigo-500' },
+    { name: 'Algorithm Design', score: 68, target: 80, color: 'bg-amber-500' },
+    { name: 'Debugging Skills', score: 54, target: 85, color: 'bg-rose-500' },
+  ];
+
+  const achievements = [
+    {
+      title: 'Fast Learner',
+      desc: 'Completed 5 modules in one week',
+      date: '2 Days Ago',
+      icon: GraduationCap,
+      colorClass: 'bg-blue-100 text-blue-600'
+    },
+    {
+      title: 'Consistency Champion',
+      desc: '10-day learning streak',
+      date: 'Today',
+      icon: Zap,
+      colorClass: 'bg-indigo-100 text-indigo-600'
+    },
+    {
+      title: 'Problem Solver',
+      desc: 'Solved 50 practice problems',
+      date: '1 week ago',
+      icon: Target,
+      colorClass: 'bg-orange-100 text-orange-600'
+    },
+  ];
+
   return (
     <DashboardLayout>
-      <div className="mb-8" onMouseEnter={() => {}}>
-        <h1 className="text-3xl font-bold text-gray-900 mb-1">Your Progress</h1>
-        <p className="text-gray-500 text-lg">Track your growth and milestones</p>
+      <div className="mb-8 animate-in slide-in-from-top fade-in duration-700">
+        <h1 className="text-3xl font-bold mb-1" style={{ color: theme.primaryText }}>Your Progress</h1>
+        <p className="text-lg" style={{ color: theme.secondaryText }}>Track your growth and milestones</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-in slide-in-from-bottom duration-700">
+
         {/* Skills Development */}
-        <div className="bg-[#dbdbdb] rounded-3xl p-8">
-           <div className="mb-6">
-             <h2 className="text-2xl font-bold text-gray-900">Skills Development</h2>
-             <p className="text-gray-600 text-sm">Track your progress across key competencies</p>
-           </div>
+        <div className="bg-white p-8 md:p-10 rounded-[40px] border border-slate-100 shadow-sm">
+          <div className="mb-8">
+            <h2 className="text-2xl font-bold text-slate-900 mb-2">Skills Development</h2>
+            <p className="text-slate-500 text-sm font-medium">Track your progress across key competencies</p>
+          </div>
 
-           <div className="flex flex-col gap-8">
-             {/* Skill 1 */}
-             <div>
-               <div className="flex justify-between mb-2">
-                 <span className="font-bold text-gray-800 text-lg">Problem Solving</span>
-                 <span className="text-gray-500 font-bold">75% / 90%</span>
-               </div>
-               <div className="w-full bg-white h-4 rounded-full overflow-hidden">
-                  <div className="bg-green-500 h-full rounded-full w-[75%]"></div>
-               </div>
-               <div className="text-xs text-gray-500 mt-1">15% to reach your goal</div>
-             </div>
-
-             {/* Skill 2 */}
-             <div>
-               <div className="flex justify-between mb-2">
-                 <span className="font-bold text-gray-800 text-lg">Code Comprehension</span>
-                 <span className="text-gray-500 font-bold">82% / 85%</span>
-               </div>
-               <div className="w-full bg-white h-4 rounded-full overflow-hidden">
-                  <div className="bg-green-500 h-full rounded-full w-[82%]"></div>
-               </div>
-               <div className="text-xs text-gray-500 mt-1">3% to reach your goal</div>
-             </div>
-
-              {/* Skill 3 */}
-              <div>
-               <div className="flex justify-between mb-2">
-                 <span className="font-bold text-gray-800 text-lg">Algorithm Design</span>
-                 <span className="text-gray-500 font-bold">68% / 80%</span>
-               </div>
-               <div className="w-full bg-white h-4 rounded-full overflow-hidden">
-                  <div className="bg-green-500 h-full rounded-full w-[68%]"></div>
-               </div>
-               <div className="text-xs text-gray-500 mt-1">12% to reach your goal</div>
-             </div>
-
-              {/* Skill 4 */}
-              <div>
-               <div className="flex justify-between mb-2">
-                 <span className="font-bold text-gray-800 text-lg">Debugging Skills</span>
-                 <span className="text-gray-500 font-bold">71% / 85%</span>
-               </div>
-               <div className="w-full bg-white h-4 rounded-full overflow-hidden">
-                  <div className="bg-green-500 h-full rounded-full w-[71%]"></div>
-               </div>
-               <div className="text-xs text-gray-500 mt-1">14% to reach your goal</div>
-             </div>
-           </div>
+          <div className="space-y-8">
+            {skills.map((skill, i) => (
+              <div key={i} className="space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-bold uppercase tracking-wider text-slate-500">{skill.name}</span>
+                  <span className="text-sm font-bold text-slate-700">{skill.score}% / {skill.target}%</span>
+                </div>
+                <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden">
+                  <div className={`h-full ${skill.color} rounded-full transition-all duration-1000 ease-out`} style={{ width: `${skill.score}%` }}></div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* Recent Achievements */}
-        <div className="bg-[#dbdbdb] rounded-3xl p-8">
-           <div className="mb-6">
-             <h2 className="text-2xl font-bold text-gray-900">Recent Achievements</h2>
-             <p className="text-gray-600 text-sm">Celebrate your learning milestones</p>
-           </div>
+        <div className="bg-white p-8 md:p-10 rounded-[40px] border border-slate-100 shadow-sm">
+          <div className="mb-8">
+            <h2 className="text-2xl font-bold text-slate-900 mb-2">Recent Achievements</h2>
+            <p className="text-slate-500 text-sm font-medium">Celebrate your learning milestones</p>
+          </div>
 
-           <div className="flex flex-col gap-4">
-              
-              {/* Card 1 */}
-              <div className="bg-[#93c5fd] rounded-xl p-6 flex items-center gap-6 shadow-sm">
-                 <div className="bg-transparent">
-                   <Award className="w-12 h-12 text-black" />
-                 </div>
-                 <div>
-                   <h3 className="text-xl font-bold text-gray-900">Fast Learner</h3>
-                   <p className="text-gray-700 text-sm mt-1">Completed 5 modules in one week</p>
-                   <div className="text-xs text-gray-600 mt-2 font-medium">2 Days Ago</div>
-                 </div>
+          <div className="space-y-4">
+            {achievements.map((ach, i) => (
+              <div key={i} className="flex items-center p-5 rounded-3xl border border-slate-50 hover:bg-slate-50 transition-all duration-300 cursor-default group hover:shadow-sm">
+                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 mr-5 ${ach.colorClass} transition-transform group-hover:scale-110 duration-300`}>
+                  <ach.icon size={24} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-bold text-slate-900 text-lg truncate">{ach.title}</h3>
+                  <p className="text-sm text-slate-500 font-medium truncate">{ach.desc}</p>
+                  <p className="text-[10px] font-bold text-indigo-400 mt-1 uppercase tracking-widest">{ach.date}</p>
+                </div>
               </div>
-
-               {/* Card 2 */}
-               <div className="bg-[#93c5fd] rounded-xl p-6 flex items-center gap-6 shadow-sm">
-                 <div className="bg-transparent">
-                   <Zap className="w-12 h-12 text-black" fill="transparent" />
-                 </div>
-                 <div>
-                   <h3 className="text-xl font-bold text-gray-900">Consistency Champion</h3>
-                   <p className="text-gray-700 text-sm mt-1">10-day learning streak</p>
-                   <div className="text-xs text-gray-600 mt-2 font-medium">Today</div>
-                 </div>
-              </div>
-
-               {/* Card 3 */}
-               <div className="bg-[#93c5fd] rounded-xl p-6 flex items-center gap-6 shadow-sm">
-                 <div className="bg-transparent">
-                   {/* Using a circle text mock */}
-                   <Target className="w-12 h-12 text-black" />
-                 </div>
-                 <div>
-                   <h3 className="text-xl font-bold text-gray-900">Problem Solver</h3>
-                   <p className="text-gray-700 text-sm mt-1">Solved 50 practice problems</p>
-                   <div className="text-xs text-gray-600 mt-2 font-medium">1 week ago</div>
-                 </div>
-              </div>
-
-           </div>
+            ))}
+          </div>
         </div>
 
       </div>

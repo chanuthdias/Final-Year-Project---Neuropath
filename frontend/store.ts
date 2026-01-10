@@ -148,6 +148,29 @@ const SCORE_MAP: Record<string, number> = {
   "Intensely": 100
 };
 
+export interface AccessibilitySettings {
+  profile: 'seizure' | 'vision' | 'adhd' | 'cognitive' | 'keyboard' | 'blind' | null;
+  contentScaling: number; // percentage 100 is default
+  readableFont: boolean;
+  highlightTitles: boolean;
+  highlightLinks: boolean;
+  textMagnifier: boolean;
+  fontSize: number; // percentage increment
+  lineHeight: number; // percentage increment
+  letterSpacing: number; // percentage increment
+  align: 'left' | 'center' | 'right' | null;
+  contrast: 'dark' | 'light' | 'high-contrast' | null;
+  saturation: 'high' | 'low' | 'monochrome' | null;
+  invertColors: boolean;
+  muteSounds: boolean;
+  hideImages: boolean;
+  readingGuide: boolean;
+  stopAnimations: boolean;
+  readingMask: boolean;
+  highlightHover: boolean;
+  bigCursor: boolean;
+}
+
 interface AppState {
   currentScreen: Screen;
   setScreen: (screen: Screen) => void;
@@ -160,6 +183,9 @@ interface AppState {
   // Accessibility State
   isTTSEnabled: boolean;
   toggleTTS: () => void;
+  accessibilitySettings: AccessibilitySettings;
+  updateAccessibilitySetting: (settings: Partial<AccessibilitySettings>) => void;
+  resetAccessibilitySettings: () => void;
 
   // Auth State
   user: { name: string; email: string; neuroType?: string } | null;
@@ -192,8 +218,12 @@ interface AppState {
   activeCourse: ActiveCourse | null; // The one currently being watched/resumed
   startedCourses: ActiveCourse[]; // List of all started courses
 
-  startCourse: (course: ActiveCourse) => void;
+  startCourse: (course: ActiveCourse) => void; // Starts and Sets Active
+  addToPath: (course: ActiveCourse) => void; // Adds to list WITHOUT setting active
   resumeCourse: (courseId: string) => void; // Finds in history and sets as active
+
+  navigatedFromResume: boolean; // Flag to track if we should auto-play on MyLessons load
+  acknowledgeResumeNavigation: () => void; // Resets the flag
 
   lessonSearchQuery: string;
   setLessonSearchQuery: (query: string) => void;
@@ -221,9 +251,32 @@ interface AppState {
   };
 }
 
+const DEFAULT_ACCESSIBILITY_SETTINGS: AccessibilitySettings = {
+  profile: null,
+  contentScaling: 100,
+  readableFont: false,
+  highlightTitles: false,
+  highlightLinks: false,
+  textMagnifier: false,
+  fontSize: 100,
+  lineHeight: 100,
+  letterSpacing: 100,
+  align: null,
+  contrast: null,
+  saturation: null,
+  invertColors: false,
+  muteSounds: false,
+  hideImages: false,
+  readingGuide: false,
+  stopAnimations: false,
+  readingMask: false,
+  highlightHover: false,
+  bigCursor: false,
+};
+
 export const useStore = create<AppState>((set, get) => ({
   currentScreen: 'login',
-  setScreen: (screen) => set({ currentScreen: screen }),
+  setScreen: (screen) => set({ currentScreen: screen, navigatedFromResume: false }), // Reset flag on manual nav
 
   // Default to ADHD theme initially
   theme: THEMES.ADHD,
@@ -276,6 +329,13 @@ export const useStore = create<AppState>((set, get) => ({
     }
     return { isTTSEnabled: !state.isTTSEnabled };
   }),
+
+  // Accessibility Store
+  accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
+  updateAccessibilitySetting: (newSettings) => set((state) => ({
+    accessibilitySettings: { ...state.accessibilitySettings, ...newSettings }
+  })),
+  resetAccessibilitySettings: () => set({ accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS }),
 
   user: null,
   googleAccessToken: null,
@@ -371,7 +431,8 @@ export const useStore = create<AppState>((set, get) => ({
     activeCourse: null,
     startedCourses: [],
     selectedSubjects: [],
-    extraLearningComments: ''
+    extraLearningComments: '',
+    accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS
   }),
 
   // Logout Modal
@@ -411,6 +472,9 @@ export const useStore = create<AppState>((set, get) => ({
   selectedSubjects: [],
   extraLearningComments: '',
   lessonSearchQuery: '',
+  navigatedFromResume: false,
+
+  acknowledgeResumeNavigation: () => set({ navigatedFromResume: false }),
 
   setLessonSearchQuery: (query) => set({ lessonSearchQuery: query }),
 
@@ -419,15 +483,14 @@ export const useStore = create<AppState>((set, get) => ({
     extraLearningComments: comments
   }),
 
+  // Adds to list AND sets active
   startCourse: (course) => set((state) => {
-    // Check if course already exists in startedCourses to avoid duplicates
     const exists = state.startedCourses.find(c => c.id === course.id);
     let newStartedCourses = state.startedCourses;
 
     if (!exists) {
       newStartedCourses = [course, ...state.startedCourses];
     } else {
-      // Move to top if already exists
       newStartedCourses = [course, ...state.startedCourses.filter(c => c.id !== course.id)];
     }
 
@@ -441,12 +504,34 @@ export const useStore = create<AppState>((set, get) => ({
     };
   }),
 
+  // Adds to list ONLY (No active set, no screen change)
+  addToPath: (course) => set((state) => {
+    const exists = state.startedCourses.find(c => c.id === course.id);
+    let newStartedCourses = state.startedCourses;
+
+    if (!exists) {
+      newStartedCourses = [course, ...state.startedCourses];
+    } else {
+      // If exists, move to top
+      newStartedCourses = [course, ...state.startedCourses.filter(c => c.id !== course.id)];
+    }
+
+    return {
+      startedCourses: newStartedCourses,
+      dashboardStats: {
+        ...state.dashboardStats,
+        activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules
+      }
+    };
+  }),
+
   resumeCourse: (courseId) => set((state) => {
     const course = state.startedCourses.find(c => c.id === courseId);
     if (course) {
       return {
         activeCourse: course,
-        currentScreen: 'my-lessons'
+        currentScreen: 'my-lessons',
+        navigatedFromResume: true
       };
     }
     return {};
