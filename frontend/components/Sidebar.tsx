@@ -11,7 +11,9 @@ import {
   LogOut,
   Info,
   Users,
-  FileText
+  FileText,
+  Heart,
+  BookOpenText
 } from 'lucide-react';
 import { useStore } from '../store';
 
@@ -87,6 +89,13 @@ export const Sidebar: React.FC = () => {
           <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Library</div>
           <div className="flex flex-col gap-1">
             <SidebarItem icon={Book} label="My Lessons" screen="my-lessons" />
+          </div>
+        </div>
+
+        <div>
+          <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Personal</div>
+          <div className="flex flex-col gap-1">
+            <SidebarItem icon={BookOpenText} label="Saved to Library" screen="saved-lessons" />
           </div>
         </div>
 

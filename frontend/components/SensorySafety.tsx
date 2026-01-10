@@ -8,25 +8,34 @@ export const SensorySafety: React.FC = () => {
     const { accessibilitySettings, isOverloaded, setOverloaded } = useStore();
     const lastPos = useRef({ x: 0, y: 0, time: 0 });
     const speedBuffer = useRef<number[]>([]);
-    
-    // Apply CSS Variables for Sensory Intensity
+
+    // Apply CSS Variables for Sensory Intensity & Brightness
     useEffect(() => {
         const root = document.documentElement;
         const intensity = accessibilitySettings.sensoryIntensity || 0;
-        
+
         // Map 0-10 intensity to CSS values
-        // 0 = Normal
-        // 10 = Low Saturation, Slight Blur, Lower Brightness
-        
         const blur = intensity > 7 ? `${(intensity - 7) * 0.5}px` : '0px';
-        const saturation = `${100 - (intensity * 8)}%`; 
-        const brightness = `${100 - (intensity * 3)}%`;
+        const saturation = `${100 - (intensity * 8)}%`;
+        // Brightness is handled via a dedicated setting now, combined with intensity
+        const baseBrightness = accessibilitySettings.brightness || 100;
+        const adjustedBrightness = Math.max(10, baseBrightness - (intensity * 2));
 
         root.style.setProperty('--sensory-blur', blur);
         root.style.setProperty('--sensory-saturation', saturation);
-        root.style.setProperty('--sensory-brightness', brightness);
+        root.style.setProperty('--sensory-brightness', `${adjustedBrightness}%`);
 
-    }, [accessibilitySettings.sensoryIntensity]);
+    }, [accessibilitySettings.sensoryIntensity, accessibilitySettings.brightness]);
+
+    // Handle App Volume - affecting AudioContext or SpeechSynthesis globally?
+    // Browser restrictions limit "global volume", but we can influence our own speech util.
+    // For this prototype, we'll hook into window.speechSynthesis to pause/resume if volume is 0
+    useEffect(() => {
+        const vol = accessibilitySettings.appVolume;
+        if (vol === 0) {
+            window.speechSynthesis.cancel();
+        }
+    }, [accessibilitySettings.appVolume]);
 
 
     // Mouse Overload Detection
@@ -34,17 +43,17 @@ export const SensorySafety: React.FC = () => {
         const handleMouseMove = (e: MouseEvent) => {
             const now = Date.now();
             const timeDiff = now - lastPos.current.time;
-            
+
             if (timeDiff > 50) { // Check every ~50ms
                 const dist = Math.hypot(e.clientX - lastPos.current.x, e.clientY - lastPos.current.y);
                 const speed = dist / timeDiff; // pixels per ms
-                
+
                 speedBuffer.current.push(speed);
                 if (speedBuffer.current.length > 20) speedBuffer.current.shift();
-                
+
                 // Calculate average speed over last second
                 const avgSpeed = speedBuffer.current.reduce((a, b) => a + b, 0) / speedBuffer.current.length;
-                
+
                 // Threshold: If moving very fast consistently (frantic movement)
                 if (avgSpeed > 3.5 && !isOverloaded && !accessibilitySettings.stopAnimations) {
                     setOverloaded(true);

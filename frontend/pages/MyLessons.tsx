@@ -6,12 +6,13 @@ import {
    Play, CheckSquare, ArrowLeft, Search, Youtube, RefreshCcw,
    BookOpen, Clock, PlusCircle, AlertCircle, Heart, CheckCircle,
    List, Save, Zap, WifiOff, Star, Maximize2, Minimize2,
-   Brain, FileText, Share2, MoreVertical, X, Filter
+   Brain, FileText, Share2, MoreVertical, X, Filter, Bookmark, Captions
 } from 'lucide-react';
 import { useStore, Lesson } from '../store';
 import { speak } from '../utils/speech';
 import { api } from '../utils/api';
 import { renderMarkdown } from '../utils/textFormatting';
+import { PopQuizModal } from '../components/PopQuizModal';
 
 export const MyLessons: React.FC = () => {
    const {
@@ -20,7 +21,8 @@ export const MyLessons: React.FC = () => {
       navigatedFromResume, acknowledgeResumeNavigation, showNotification, isOffline,
       savedLessons, toggleSavedLesson, lessonNotes, updateLessonNote, completeLesson,
       rateLesson, theme, accessibilitySettings, user,
-      trackVideoSelection, pathVector
+      trackVideoSelection, pathVector, bookmarks, toggleBookmark, currentScreen,
+      isPopQuizOpen
    } = useStore();
 
    // --- Search & Library State ---
@@ -30,9 +32,10 @@ export const MyLessons: React.FC = () => {
    const [isLoading, setIsLoading] = useState(false);
    const [searchError, setSearchError] = useState<string | null>(null);
    const [durationFilter, setDurationFilter] = useState<'all' | 'short' | 'medium' | 'long'>('all');
+   const [showBookmarksOnly, setShowBookmarksOnly] = useState(false);
 
    // --- Video Workspace State ---
-   const [activeTab, setActiveTab] = useState<'ai' | 'notes' | 'info'>('ai');
+   const [activeTab, setActiveTab] = useState<'ai' | 'notes' | 'info' | 'transcript'>('ai');
    const [isFocusMode, setIsFocusMode] = useState(false);
    const [aiChatInput, setAiChatInput] = useState('');
    const [aiMessages, setAiMessages] = useState<{ role: 'user' | 'model', text: string }[]>([]);
@@ -41,10 +44,19 @@ export const MyLessons: React.FC = () => {
    const [isRelatedLoading, setIsRelatedLoading] = useState(false);
    const [rating, setRating] = useState(0);
 
+   // Transcript State
+   const [transcriptData, setTranscriptData] = useState<{ time: string, text: string }[]>([]);
+
    const messagesEndRef = useRef<HTMLDivElement>(null);
 
    // --- Initial Setup & Offline Logic ---
    useEffect(() => {
+      if (currentScreen === 'saved-lessons') {
+         setVideos(savedLessons);
+         setSearchError(savedLessons.length === 0 ? "You haven't saved any lessons yet." : null);
+         return;
+      }
+
       if (isOffline) {
          if (savedLessons.length > 0) {
             setVideos(savedLessons);
@@ -54,7 +66,7 @@ export const MyLessons: React.FC = () => {
             setSearchError("No saved lessons available offline.");
          }
       }
-   }, [isOffline, savedLessons]);
+   }, [isOffline, savedLessons, currentScreen]);
 
    useEffect(() => {
       if (navigatedFromResume && activeCourse && !selectedVideo) {
@@ -72,7 +84,7 @@ export const MyLessons: React.FC = () => {
    }, [navigatedFromResume, activeCourse, acknowledgeResumeNavigation]);
 
    useEffect(() => {
-      if (navigatedFromResume || isOffline || selectedVideo) return;
+      if (navigatedFromResume || isOffline || selectedVideo || currentScreen === 'saved-lessons') return;
 
       if (lessonSearchQuery) {
          setQuery(lessonSearchQuery);
@@ -94,7 +106,7 @@ export const MyLessons: React.FC = () => {
       if (videos.length === 0 && savedLessons.length === 0) {
          handleSearchInternal("Science Technology Education");
       }
-   }, [lessonSearchQuery, selectedSubjects, extraLearningComments, navigatedFromResume, isOffline]);
+   }, [lessonSearchQuery, selectedSubjects, extraLearningComments, navigatedFromResume, isOffline, currentScreen]);
 
    useEffect(() => {
       if (selectedVideo && !isOffline) {
@@ -104,6 +116,9 @@ export const MyLessons: React.FC = () => {
             role: 'model',
             text: `I'm ready to help you with **"${selectedVideo.title}"**. You can ask me to summarize it, quiz you, or explain complex terms.`
          }]);
+
+         // Simulate Transcript Generation (Mock)
+         generateMockTranscript(selectedVideo);
       }
    }, [selectedVideo, isOffline]);
 
@@ -111,6 +126,22 @@ export const MyLessons: React.FC = () => {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
    }, [aiMessages]);
 
+
+   const generateMockTranscript = (video: Lesson) => {
+      // Mock transcript generator based on description
+      const descLines = video.description.split('.').filter(l => l.trim().length > 5);
+      const mock = descLines.map((line, i) => ({
+         time: `${Math.floor(i / 60)}:${(i * 10 % 60).toString().padStart(2, '0')}`,
+         text: line.trim() + "."
+      }));
+      // Add some filler if description is short
+      if (mock.length < 5) {
+         mock.push({ time: "1:00", text: "In this video, we will explore the core concepts in detail." });
+         mock.push({ time: "2:30", text: "Notice how this example illustrates the fundamental principle." });
+         mock.push({ time: "4:00", text: "To summarize, these are the key takeaways you should remember." });
+      }
+      setTranscriptData(mock);
+   };
 
    // --- API Calls ---
    const fetchRelatedVideos = async (video: Lesson) => {
@@ -278,8 +309,10 @@ export const MyLessons: React.FC = () => {
       addToPath({
          id: selectedVideo.id,
          title: selectedVideo.title,
+         description: selectedVideo.description,
          thumbnail: selectedVideo.thumbnail,
          channelTitle: selectedVideo.channelTitle,
+         publishTime: selectedVideo.publishTime,
          progress: 0,
          totalModules: 1,
          completedModules: 0,
@@ -302,6 +335,7 @@ export const MyLessons: React.FC = () => {
 
    // Filter Logic
    const filteredVideos = videos.filter(v => {
+      if (showBookmarksOnly && !bookmarks.includes(v.id)) return false;
       if (durationFilter === 'all') return true;
       const d = getDuration(v.id);
       const mins = parseInt(d.split(':')[0]);
@@ -315,33 +349,50 @@ export const MyLessons: React.FC = () => {
    if (!selectedVideo) {
       return (
          <DashboardLayout>
+            {isPopQuizOpen && <PopQuizModal topic="General Knowledge" />}
+
             <div className="max-w-7xl mx-auto w-full">
                {/* Search Header */}
                <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-8">
-                  <h1 className="text-3xl font-bold text-gray-900">Library</h1>
+                  <h1 className="text-3xl font-bold text-gray-900">
+                     {currentScreen === 'saved-lessons' ? 'Saved Lessons' : 'Library'}
+                  </h1>
 
-                  <form onSubmit={handleSearch} className="relative w-full md:w-1/2">
-                     <input
-                        type="text"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder={isOffline ? "Search saved lessons..." : "Search for topics..."}
-                        className="w-full bg-white border border-gray-200 rounded-full py-3 pl-12 pr-4 shadow-sm focus:ring-2 focus:ring-[#007bff] focus:border-transparent outline-none"
-                     />
-                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
-                  </form>
+                  {currentScreen !== 'saved-lessons' && (
+                     <form onSubmit={handleSearch} className="relative w-full md:w-1/2">
+                        <input
+                           type="text"
+                           value={query}
+                           onChange={(e) => setQuery(e.target.value)}
+                           placeholder={isOffline ? "Search saved lessons..." : "Search for topics..."}
+                           className="w-full bg-white border border-gray-200 rounded-full py-3 pl-12 pr-4 shadow-sm focus:ring-2 focus:ring-[#007bff] focus:border-transparent outline-none"
+                           aria-label="Search Lessons"
+                        />
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+                     </form>
+                  )}
                </div>
 
                {/* Filters */}
-               <div className="flex gap-2 mb-8 overflow-x-auto pb-2">
-                  <Button variant={durationFilter === 'all' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('all')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">All Durations</Button>
-                  <Button variant={durationFilter === 'short' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('short')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">Short (&lt; 5 min)</Button>
-                  <Button variant={durationFilter === 'medium' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('medium')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">Medium (5-20 min)</Button>
-                  <Button variant={durationFilter === 'long' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('long')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">Deep Dive (&gt; 20 min)</Button>
+               <div className="flex flex-wrap gap-2 mb-8 items-center">
+                  <div className="mr-4 flex items-center gap-2">
+                     <Button
+                        variant={showBookmarksOnly ? 'primary' : 'secondary'}
+                        onPress={() => setShowBookmarksOnly(!showBookmarksOnly)}
+                        className="!py-1.5 !px-4 text-sm gap-2 !rounded-full"
+                     >
+                        <Bookmark className="w-4 h-4" /> Bookmarked
+                     </Button>
+                  </div>
+                  <div className="h-6 w-px bg-gray-300 mx-2 hidden md:block"></div>
+                  <Button variant={durationFilter === 'all' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('all')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">All</Button>
+                  <Button variant={durationFilter === 'short' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('short')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">&lt; 5m</Button>
+                  <Button variant={durationFilter === 'medium' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('medium')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">5-20m</Button>
+                  <Button variant={durationFilter === 'long' ? 'primary' : 'secondary'} onPress={() => setDurationFilter('long')} className="!py-1.5 !px-4 text-sm whitespace-nowrap">&gt; 20m</Button>
                </div>
 
                {/* Active Course Banner */}
-               {activeCourse && !isLoading && (
+               {activeCourse && !isLoading && !showBookmarksOnly && currentScreen !== 'saved-lessons' && (
                   <div className="mb-10 bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl p-6 text-white shadow-lg flex justify-between items-center relative overflow-hidden">
                      <div className="relative z-10">
                         <div className="text-blue-200 text-sm font-bold uppercase tracking-wider mb-1">Continue Learning</div>
@@ -366,37 +417,47 @@ export const MyLessons: React.FC = () => {
                {/* Video Grid */}
                {!isLoading && !searchError && (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                     {filteredVideos.map((video) => (
-                        <div key={video.id} className="group bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col h-full overflow-hidden cursor-pointer" onClick={() => handleVideoSelect(video)}>
-                           <div className="relative aspect-video">
-                              <img src={video.thumbnail} alt={video.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                              <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">
-                                 {getDuration(video.id)}
-                              </div>
-                              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center">
-                                 <div className="w-10 h-10 bg-white/90 rounded-full flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transform scale-75 group-hover:scale-100 transition-all">
-                                    <Play className="w-4 h-4 text-blue-600 ml-0.5" fill="currentColor" />
+                     {filteredVideos.map((video) => {
+                        const isBookmarked = bookmarks.includes(video.id);
+                        return (
+                           <div key={video.id} className="group bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col h-full overflow-hidden cursor-pointer" onClick={() => handleVideoSelect(video)}>
+                              <div className="relative aspect-video">
+                                 <img src={video.thumbnail} alt={video.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                                 <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">
+                                    {getDuration(video.id)}
                                  </div>
-                              </div>
-                           </div>
-                           <div className="p-4 flex flex-col flex-1">
-                              <h3 className="font-bold text-gray-900 line-clamp-2 mb-1 group-hover:text-blue-600 transition-colors">{video.title}</h3>
-                              <div className="text-xs text-gray-500 mb-3">{video.channelTitle}</div>
-                              <div className="mt-auto flex justify-between items-center">
+                                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center">
+                                    <div className="w-10 h-10 bg-white/90 rounded-full flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transform scale-75 group-hover:scale-100 transition-all">
+                                       <Play className="w-4 h-4 text-blue-600 ml-0.5" fill="currentColor" />
+                                    </div>
+                                 </div>
                                  <button
-                                    onClick={(e) => { e.stopPropagation(); toggleSavedLesson(video); }}
-                                    className="text-gray-400 hover:text-red-500 transition-colors"
-                                    title="Watch Later"
+                                    onClick={(e) => { e.stopPropagation(); toggleBookmark(video.id); }}
+                                    className="absolute top-2 right-2 p-1.5 bg-white/90 rounded-full hover:scale-110 transition-transform shadow-sm"
+                                    title={isBookmarked ? "Remove Bookmark" : "Bookmark Lesson"}
                                  >
-                                    <Heart className={`w-4 h-4 ${savedLessons.some(l => l.id === video.id) ? 'fill-red-500 text-red-500' : ''}`} />
+                                    <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-blue-600 text-blue-600' : 'text-gray-400'}`} />
                                  </button>
-                                 <div className="text-[10px] bg-gray-100 text-gray-600 px-2 py-1 rounded-full">
-                                    {video.id.charCodeAt(0) % 2 === 0 ? 'CC' : 'HD'}
+                              </div>
+                              <div className="p-4 flex flex-col flex-1">
+                                 <h3 className="font-bold text-gray-900 line-clamp-2 mb-1 group-hover:text-blue-600 transition-colors">{video.title}</h3>
+                                 <div className="text-xs text-gray-500 mb-3">{video.channelTitle}</div>
+                                 <div className="mt-auto flex justify-between items-center">
+                                    <button
+                                       onClick={(e) => { e.stopPropagation(); toggleSavedLesson(video); }}
+                                       className="text-gray-400 hover:text-red-500 transition-colors"
+                                       title="Save to Library"
+                                    >
+                                       <Heart className={`w-4 h-4 ${savedLessons.some(l => l.id === video.id) ? 'fill-red-500 text-red-500' : ''}`} />
+                                    </button>
+                                    <div className="text-[10px] bg-gray-100 text-gray-600 px-2 py-1 rounded-full">
+                                       {video.id.charCodeAt(0) % 2 === 0 ? 'CC' : 'HD'}
+                                    </div>
                                  </div>
                               </div>
                            </div>
-                        </div>
-                     ))}
+                        )
+                     })}
                   </div>
                )}
             </div>
@@ -408,15 +469,18 @@ export const MyLessons: React.FC = () => {
    return (
       <div className={`fixed inset-0 bg-[#f8fafc] z-[100] flex flex-col ${isFocusMode ? 'bg-black' : ''} transition-colors duration-500`}>
 
+         {/* Render Quiz Modal if triggered */}
+         {isPopQuizOpen && selectedVideo && <PopQuizModal topic={selectedVideo.title} />}
+
          {/* Header (Hidden in Focus Mode) */}
          {!isFocusMode && (
             <div className="bg-white border-b px-4 py-3 flex justify-between items-center shadow-sm shrink-0">
-               <button onClick={() => setSelectedVideo(null)} className="flex items-center gap-2 text-gray-600 hover:text-black">
-                  <ArrowLeft className="w-5 h-5" /> <span className="font-bold">Back to Library</span>
+               <button onClick={() => setSelectedVideo(null)} className="flex items-center gap-2 text-gray-600 hover:text-black" aria-label="Back to Library">
+                  <ArrowLeft className="w-5 h-5" /> <span className="font-bold">Back to {currentScreen === 'saved-lessons' ? 'Saved Lessons' : 'Library'}</span>
                </button>
                <div className="font-bold text-lg truncate max-w-md">{selectedVideo.title}</div>
                <div className="flex gap-2">
-                  <Button variant="ghost" onPress={() => setIsFocusMode(true)} className="!p-2 text-gray-500 hover:text-blue-600" title="Focus Mode">
+                  <Button variant="ghost" onPress={() => setIsFocusMode(true)} className="!p-2 text-gray-500 hover:text-blue-600" title="Focus Mode" aria-label="Enter Focus Mode">
                      <Maximize2 className="w-5 h-5" />
                   </Button>
                </div>
@@ -429,7 +493,6 @@ export const MyLessons: React.FC = () => {
             {/* Left Column: Video Player */}
             <div className={`flex-1 flex flex-col ${isFocusMode ? 'justify-center bg-black' : 'bg-gray-100 p-4 lg:p-6'} overflow-y-auto`}>
                <div className={`relative w-full ${isFocusMode ? 'h-full max-h-screen' : 'aspect-video bg-black rounded-xl shadow-lg overflow-hidden'}`}>
-                  {/* Added mute parameter based on accessibilitySettings.muteSounds */}
                   <iframe
                      className="w-full h-full"
                      src={`https://www.youtube.com/embed/${selectedVideo.id}?enablejsapi=1${accessibilitySettings.muteSounds ? '&mute=1' : ''}`}
@@ -444,6 +507,7 @@ export const MyLessons: React.FC = () => {
                      <button
                         onClick={() => setIsFocusMode(false)}
                         className="absolute top-4 right-4 bg-white/10 hover:bg-white/20 text-white p-2 rounded-full backdrop-blur-md transition-all"
+                        aria-label="Exit Focus Mode"
                      >
                         <Minimize2 className="w-6 h-6" />
                      </button>
@@ -463,10 +527,19 @@ export const MyLessons: React.FC = () => {
                               <CheckCircle className="w-4 h-4" /> {isCompleted ? 'Completed' : 'Mark Complete'}
                            </Button>
                            <Button variant="secondary" onPress={handleAddToPath} className="!py-2 !px-4 gap-2"><PlusCircle className="w-4 h-4" /> Add to Path</Button>
+                           <button onClick={() => toggleBookmark(selectedVideo.id)} className={`p-2 rounded-lg border ${bookmarks.includes(selectedVideo.id) ? 'bg-blue-50 border-blue-200 text-blue-600' : 'border-gray-200 hover:bg-gray-50'}`}>
+                              <Bookmark className={`w-5 h-5 ${bookmarks.includes(selectedVideo.id) ? 'fill-blue-600' : ''}`} />
+                           </button>
                         </div>
                         <div className="flex items-center gap-1">
                            {[1, 2, 3, 4, 5].map(s => (
-                              <Star key={s} className={`w-5 h-5 cursor-pointer ${rating >= s ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}`} onClick={() => { setRating(s); rateLesson(selectedVideo.id, s); }} />
+                              <button
+                                 key={s}
+                                 aria-label={`Rate ${s} stars`}
+                                 onClick={() => { setRating(s); rateLesson(selectedVideo.id, s); }}
+                              >
+                                 <Star className={`w-5 h-5 cursor-pointer ${rating >= s ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'}`} />
+                              </button>
                            ))}
                         </div>
                      </div>
@@ -492,6 +565,12 @@ export const MyLessons: React.FC = () => {
                         className={`flex-1 py-3 text-sm font-bold flex items-center justify-center gap-2 border-b-2 transition-colors ${activeTab === 'ai' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:bg-gray-50'}`}
                      >
                         <Brain className="w-4 h-4" /> AI Tutor
+                     </button>
+                     <button
+                        onClick={() => setActiveTab('transcript')}
+                        className={`flex-1 py-3 text-sm font-bold flex items-center justify-center gap-2 border-b-2 transition-colors ${activeTab === 'transcript' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:bg-gray-50'}`}
+                     >
+                        <Captions className="w-4 h-4" /> Text
                      </button>
                      <button
                         onClick={() => setActiveTab('notes')}
@@ -550,14 +629,39 @@ export const MyLessons: React.FC = () => {
                                  value={aiChatInput}
                                  onChange={(e) => setAiChatInput(e.target.value)}
                                  onKeyDown={(e) => { if (e.key === 'Enter') { callGemini(aiChatInput); setAiChatInput(''); } }}
+                                 aria-label="AI Chat Input"
                               />
                               <button
                                  onClick={() => { callGemini(aiChatInput); setAiChatInput(''); }}
                                  className="absolute right-1.5 top-1.5 p-1.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-50"
                                  disabled={!aiChatInput.trim() || isAiThinking}
+                                 aria-label="Send AI Message"
                               >
                                  <ArrowLeft className="w-3 h-3 rotate-90" />
                               </button>
+                           </div>
+                        </div>
+                     )}
+
+                     {/* TRANSCRIPT TAB */}
+                     {activeTab === 'transcript' && (
+                        <div className="h-full flex flex-col">
+                           <h3 className="text-sm font-bold text-gray-700 mb-2 flex justify-between items-center">
+                              <span>Transcript</span>
+                              <span className="text-[10px] text-gray-400 font-normal">Auto-generated</span>
+                           </h3>
+                           <div className="flex-1 overflow-y-auto space-y-2 pr-2">
+                              {transcriptData.map((line, idx) => (
+                                 <div key={idx} className="flex gap-3 p-2 hover:bg-white rounded-lg cursor-pointer group transition-colors">
+                                    <span className="text-xs text-blue-500 font-mono mt-0.5">{line.time}</span>
+                                    <p className="text-sm text-gray-700 leading-snug group-hover:text-black">{line.text}</p>
+                                 </div>
+                              ))}
+                              {transcriptData.length === 0 && (
+                                 <div className="text-center py-10 text-gray-400 text-sm">
+                                    Generating transcript...
+                                 </div>
+                              )}
                            </div>
                         </div>
                      )}
@@ -586,6 +690,10 @@ export const MyLessons: React.FC = () => {
                               <p className="text-xs text-gray-600 whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto">
                                  {selectedVideo.description}
                               </p>
+                              <div className="mt-3 flex gap-2">
+                                 {selectedVideo.difficulty && <span className="text-[10px] bg-gray-100 px-2 py-1 rounded-full uppercase font-bold text-gray-500">{selectedVideo.difficulty}</span>}
+                                 {selectedVideo.year && <span className="text-[10px] bg-gray-100 px-2 py-1 rounded-full font-bold text-gray-500">{selectedVideo.year}</span>}
+                              </div>
                            </div>
 
                            <div>

@@ -93,6 +93,7 @@ const App: React.FC = () => {
       case 'progress': return <Progress />;
       case 'insights': return <Insights />;
       case 'my-lessons': return <MyLessons />;
+      case 'saved-lessons': return <MyLessons />;
       case 'settings': return <Settings />;
       case 'about': return <About />;
       case 'community': return <Community />;

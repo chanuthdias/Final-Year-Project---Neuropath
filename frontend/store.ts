@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { api } from './utils/api';
 
-type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'settings' | 'about' | 'community' | 'summary';
+type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'saved-lessons' | 'settings' | 'about' | 'community' | 'summary';
 
 export type Category = 'ADHD' | 'ASD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General';
 
@@ -32,6 +32,9 @@ export interface DashboardStats {
   avgFocusTime: number;
   dailyGoalTarget: number;
   dailyGoalCurrent: number;
+  // New Focus Goal Fields
+  focusGoalMinutes: number;
+  focusTimeToday: number;
 }
 
 export interface Lesson {
@@ -43,14 +46,15 @@ export interface Lesson {
   publishTime: string;
   duration?: string; // ISO 8601 or formatted string
   isCompleted?: boolean;
+
+  // New Fields
+  difficulty?: 'beginner' | 'intermediate' | 'advanced';
+  institution?: string;
+  year?: string;
 }
 
-export interface ActiveCourse {
-  id: string;
-  title: string;
+export interface ActiveCourse extends Lesson {
   progress: number;
-  thumbnail: string;
-  channelTitle: string;
   totalModules: number;
   completedModules: number;
   startedAt: string;
@@ -190,9 +194,12 @@ export interface AccessibilitySettings {
   highlightHover: boolean;
   bigCursor: boolean;
 
-  // New Safety Features
+  // New Safety & Sensory Features
   sensoryIntensity: number; // 0 to 10
   noSurpriseMode: boolean;
+  brightness: number; // 50 to 150
+  appVolume: number; // 0 to 1
+  isQuietMode: boolean;
 }
 
 interface Notification {
@@ -220,11 +227,17 @@ interface AppState {
   setOverloaded: (status: boolean) => void;
   showConfetti: boolean;
   triggerConfetti: () => void;
+  toggleQuietMode: () => void;
 
   // Adaptive Logic State
   videoSkipCount: number;
   lastVideoSelectTime: number;
   trackVideoSelection: () => void;
+
+  // Pop Quiz State
+  videosSinceLastQuiz: number;
+  isPopQuizOpen: boolean;
+  closePopQuiz: () => void;
 
   // Notification System
   notification: Notification | null;
@@ -276,6 +289,7 @@ interface AppState {
   achievements: Achievement[];
   fetchDashboardStats: () => Promise<void>;
   triggerWeeklySummary: () => void;
+  updateFocusGoal: (minutes: number) => void;
 
   // Course & Learning Path State
   selectedSubjects: string[];
@@ -298,6 +312,11 @@ interface AppState {
   // Library & Content
   savedLessons: Lesson[];
   toggleSavedLesson: (lesson: Lesson) => void;
+
+  // New Bookmark Feature
+  bookmarks: string[]; // List of Lesson IDs
+  toggleBookmark: (lessonId: string) => void;
+
   lessonNotes: Record<string, string>;
   updateLessonNote: (videoId: string, note: string) => void;
   completeLesson: (videoId: string) => void;
@@ -354,7 +373,10 @@ const DEFAULT_ACCESSIBILITY_SETTINGS: AccessibilitySettings = {
   highlightHover: false,
   bigCursor: false,
   sensoryIntensity: 0,
-  noSurpriseMode: false
+  noSurpriseMode: false,
+  brightness: 100,
+  appVolume: 1,
+  isQuietMode: false
 };
 
 const DEFAULT_PATH_VECTOR: PathVector = {
@@ -396,6 +418,13 @@ export const useStore = create<AppState>((set, get) => ({
     if (savedVector) {
       try {
         set({ pathVector: JSON.parse(savedVector) });
+      } catch (e) { }
+    }
+
+    const savedBookmarks = localStorage.getItem('neuroPath_bookmarks');
+    if (savedBookmarks) {
+      try {
+        set({ bookmarks: JSON.parse(savedBookmarks) });
       } catch (e) { }
     }
   },
@@ -502,6 +531,22 @@ export const useStore = create<AppState>((set, get) => ({
     set({ showConfetti: true });
     setTimeout(() => set({ showConfetti: false }), 4000);
   },
+  toggleQuietMode: () => set(state => {
+    const isQuiet = !state.accessibilitySettings.isQuietMode;
+    const newSettings = {
+      ...state.accessibilitySettings,
+      isQuietMode: isQuiet,
+      muteSounds: isQuiet,
+      appVolume: isQuiet ? 0 : 1,
+      brightness: isQuiet ? 70 : 100,
+      stopAnimations: isQuiet,
+      hideImages: isQuiet,
+      sensoryIntensity: isQuiet ? 8 : state.accessibilitySettings.sensoryIntensity // Bump up safety intensity
+    };
+
+    state.showNotification(isQuiet ? "Quiet Mode Enabled" : "Quiet Mode Disabled", "info");
+    return { accessibilitySettings: newSettings };
+  }),
 
   // Auto-switch Logic
   videoSkipCount: 0,
@@ -533,6 +578,11 @@ export const useStore = create<AppState>((set, get) => ({
     set({ lastVideoSelectTime: now });
   },
 
+  // Pop Quiz Logic
+  videosSinceLastQuiz: 0,
+  isPopQuizOpen: false,
+  closePopQuiz: () => set({ isPopQuizOpen: false, videosSinceLastQuiz: 0 }),
+
   notification: null,
   showNotification: (message, type = 'info') => {
     set({ notification: { message, type, id: Date.now() } });
@@ -563,9 +613,18 @@ export const useStore = create<AppState>((set, get) => ({
   }),
   stopFocusTimer: () => set({ isFocusTimerRunning: false, focusTimeRemaining: 0 }),
   tickFocusTimer: () => set((state) => {
+    // Calculate minutes elapsed to add to focusTimeToday
+    // This is a simplified simulation. In a real app, we'd track last tick time.
+    let newFocusTimeToday = state.dashboardStats.focusTimeToday;
+    if (state.focusTimeRemaining % 60 === 0) { // Every minute
+      newFocusTimeToday += 1;
+    }
+
+    const newStats = { ...state.dashboardStats, focusTimeToday: newFocusTimeToday };
+
     if (state.focusTimeRemaining <= 0) {
       state.showNotification("Focus Session Complete! Great job.", "success");
-      return { isFocusTimerRunning: false, focusTimeRemaining: 0 };
+      return { isFocusTimerRunning: false, focusTimeRemaining: 0, dashboardStats: newStats };
     }
     const total = state.initialFocusTime;
     if (state.focusTimeRemaining === Math.floor(total / 2)) {
@@ -574,7 +633,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (state.focusTimeRemaining === 60) {
       state.showNotification("1 minute remaining. Wrap up.", "info");
     }
-    return { focusTimeRemaining: state.focusTimeRemaining - 1 };
+    return { focusTimeRemaining: state.focusTimeRemaining - 1, dashboardStats: newStats };
   }),
 
   isTTSEnabled: false,
@@ -683,10 +742,11 @@ export const useStore = create<AppState>((set, get) => ({
       theme: THEMES.ADHD, activeCourse: null, startedCourses: [], selectedSubjects: [],
       extraLearningComments: '', accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
       isFocusTimerRunning: false, focusTimeRemaining: 0, savedLessons: [], lessonNotes: {},
-      videoProgress: {}, mood: null
+      videoProgress: {}, mood: null, bookmarks: [], videosSinceLastQuiz: 0, isPopQuizOpen: false
     });
     localStorage.removeItem('neuroPath_mode');
     localStorage.removeItem('neuroPath_settings');
+    localStorage.removeItem('neuroPath_bookmarks');
   },
 
   isLogoutModalOpen: false,
@@ -699,7 +759,7 @@ export const useStore = create<AppState>((set, get) => ({
   dashboardStats: {
     overallProgress: 0, completedTasks: 0, studyTimeHours: 0, studyTimeMinutes: 0,
     focusScore: 0, activeModules: 0, learningStreak: 0, avgFocusTime: 0,
-    dailyGoalTarget: 2, dailyGoalCurrent: 0
+    dailyGoalTarget: 2, dailyGoalCurrent: 0, focusGoalMinutes: 60, focusTimeToday: 35
   },
   achievements: MOCK_ACHIEVEMENTS,
   fetchDashboardStats: async () => {
@@ -707,12 +767,23 @@ export const useStore = create<AppState>((set, get) => ({
     if (!user) return;
     try {
       const stats = await api.getDashboardStats(user.email);
-      set({ dashboardStats: { ...stats, dailyGoalTarget: 2, dailyGoalCurrent: stats.dailyGoalCurrent || 0 } });
+      set((state) => ({
+        dashboardStats: {
+          ...stats,
+          dailyGoalTarget: 2,
+          dailyGoalCurrent: stats.dailyGoalCurrent || 0,
+          focusGoalMinutes: state.dashboardStats.focusGoalMinutes, // Preserve local state if api doesn't return
+          focusTimeToday: state.dashboardStats.focusTimeToday
+        }
+      }));
     } catch (err) { console.error("Failed to fetch dashboard stats", err); }
   },
   triggerWeeklySummary: () => {
     get().showNotification("📧 Weekly Summary Report sent to your email!", "success");
   },
+  updateFocusGoal: (minutes: number) => set(state => ({
+    dashboardStats: { ...state.dashboardStats, focusGoalMinutes: minutes }
+  })),
 
   activeCourse: null,
   startedCourses: [],
@@ -759,6 +830,18 @@ export const useStore = create<AppState>((set, get) => ({
     }
   }),
 
+  bookmarks: [],
+  toggleBookmark: (lessonId) => set((state) => {
+    const exists = state.bookmarks.includes(lessonId);
+    const newBookmarks = exists
+      ? state.bookmarks.filter(id => id !== lessonId)
+      : [...state.bookmarks, lessonId];
+
+    localStorage.setItem('neuroPath_bookmarks', JSON.stringify(newBookmarks));
+    state.showNotification(exists ? "Bookmark removed" : "Bookmark added", "info");
+    return { bookmarks: newBookmarks };
+  }),
+
   lessonNotes: {},
   updateLessonNote: (videoId, note) => set((state) => ({ lessonNotes: { ...state.lessonNotes, [videoId]: note } })),
 
@@ -795,6 +878,10 @@ export const useStore = create<AppState>((set, get) => ({
 
     state.triggerConfetti();
 
+    // Check Pop Quiz Condition
+    const newVideoCount = state.videosSinceLastQuiz + 1;
+    const triggerQuiz = newVideoCount >= 3;
+
     return {
       startedCourses: updatedStarted,
       activeCourse: updatedActive,
@@ -802,7 +889,9 @@ export const useStore = create<AppState>((set, get) => ({
         ...state.dashboardStats,
         completedTasks: state.dashboardStats.completedTasks + 1,
         dailyGoalCurrent: newDaily
-      }
+      },
+      videosSinceLastQuiz: triggerQuiz ? 3 : newVideoCount,
+      isPopQuizOpen: triggerQuiz
     };
   }),
 
