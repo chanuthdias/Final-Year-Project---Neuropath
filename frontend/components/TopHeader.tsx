@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Search, Bell, Flame, Sliders, Sun, Volume2, Moon, EyeOff } from 'lucide-react';
 import { useStore } from '../store';
 import { FocusTimer } from './FocusTimer';
+import { FairnessWidget } from './FairnessWidget';
 
 export const TopHeader: React.FC = () => {
   const { user, dashboardStats, accessibilitySettings, updateAccessibilitySetting, toggleQuietMode } = useStore();
@@ -23,9 +24,12 @@ export const TopHeader: React.FC = () => {
         />
       </div>
 
-      {/* Center - Focus Timer */}
-      <div className="hidden lg:block">
+      {/* Center - Tools (Focus Timer + Fairness Widget) */}
+      <div className="hidden lg:flex items-center gap-3">
         <FocusTimer />
+        <div id="fairness-widget-btn">
+          <FairnessWidget variant="header" />
+        </div>
       </div>
 
       {/* Right Header Actions */}
@@ -34,6 +38,7 @@ export const TopHeader: React.FC = () => {
         {/* Sensory Tools Button */}
         <div className="relative">
           <button
+            id="sensory-tools-btn"
             onClick={() => setShowSensoryTools(!showSensoryTools)}
             className={`p-2.5 rounded-full shadow-sm border transition-all ${accessibilitySettings.isQuietMode ? 'bg-indigo-100 text-indigo-700 border-indigo-200' : 'bg-white text-gray-500 border-gray-100 hover:text-[#007bff]'}`}
             title="Sensory Tools & Mods"

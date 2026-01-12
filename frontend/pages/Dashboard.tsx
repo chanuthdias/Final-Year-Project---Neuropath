@@ -20,12 +20,19 @@ import {
   Award,
   Mail,
   CalendarCheck,
-  HelpCircle
+  HelpCircle,
+  Moon,
+  Sunrise,
+  Sunset,
+  Sparkles
 } from 'lucide-react';
 import { speak } from '../utils/speech';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/UI';
 import { SUBJECTS } from '../data/subjects';
+import { OnboardingTour } from '../components/OnboardingTour';
+import { AccessibilityBadge } from '../components/AccessibilityBadge';
+import { WeeklyInsightModal } from '../components/WeeklyInsightModal';
 
 const ICON_MAP: any = { Video, Zap, Sun, Award };
 
@@ -33,7 +40,8 @@ export const Dashboard: React.FC = () => {
   const {
     user, isTTSEnabled, theme, dashboardStats, fetchDashboardStats,
     activeCourse, setScreen, resumeCourse, updateLearningPreferences,
-    achievements, triggerWeeklySummary, mood
+    achievements, triggerWeeklySummary, mood, optimalStudyTime,
+    toggleInsightModal
   } = useStore();
 
   const [showSubjectModal, setShowSubjectModal] = useState(false);
@@ -61,8 +69,14 @@ export const Dashboard: React.FC = () => {
   const viewingSubject = SUBJECTS.find(s => s.id === viewingSubjectId);
   const moodMessage = mood && mood !== 'Skipped' ? `We hope your day gets even better!` : `Your personalized learning dashboard.`;
 
+  // Rhythm Icon Logic
+  const RhythmIcon = optimalStudyTime === 'Morning' ? Sunrise : optimalStudyTime === 'Evening' ? Sunset : optimalStudyTime === 'Night' ? Moon : Sun;
+
   return (
     <DashboardLayout>
+      <OnboardingTour />
+      <WeeklyInsightModal />
+
       <div className="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div onMouseEnter={() => speak(`Welcome back, ${user?.name}.`, isTTSEnabled)}>
           <h1 className="text-3xl font-bold mb-1" style={{ color: theme.primaryText }}>
@@ -73,21 +87,30 @@ export const Dashboard: React.FC = () => {
             {moodMessage}
           </p>
         </div>
-        <Button
-          variant="secondary"
-          className="!rounded-full flex items-center gap-2 !py-2 !px-4 text-sm"
-          onPress={triggerWeeklySummary}
-        >
-          <Mail className="w-4 h-4" /> Weekly Report
-        </Button>
+
+        <div className="flex gap-2">
+          <Button
+            onPress={toggleInsightModal}
+            className="!rounded-full flex items-center gap-2 !py-2 !px-4 text-sm !bg-purple-600 hover:!bg-purple-700 !text-white shadow-lg shadow-purple-500/30"
+          >
+            <Sparkles className="w-4 h-4" /> Learning Insight
+          </Button>
+          <Button
+            variant="secondary"
+            className="!rounded-full flex items-center gap-2 !py-2 !px-4 text-sm"
+            onPress={triggerWeeklySummary}
+          >
+            <Mail className="w-4 h-4" /> Weekly Report
+          </Button>
+        </div>
       </div>
 
       {/* Grid Layout */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
 
         {/* Daily Goal Card */}
         <div
-          className="border border-white/50 rounded-2xl p-6 shadow-sm relative overflow-hidden bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
+          className="col-span-1 md:col-span-2 lg:col-span-2 border border-white/50 rounded-2xl p-6 shadow-sm relative overflow-hidden bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
         >
           <div className="relative z-10">
             <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
@@ -108,32 +131,34 @@ export const Dashboard: React.FC = () => {
           <div className="absolute -bottom-6 -right-6 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
         </div>
 
-        {/* Overall Progress */}
+        {/* Learning Rhythm (New) */}
         <div
-          className="border border-white/50 rounded-2xl p-6 shadow-sm flex items-center justify-between relative overflow-hidden hover:shadow-md transition-all"
+          className="border border-white/50 rounded-2xl p-6 shadow-sm flex flex-col justify-between relative overflow-hidden hover:shadow-md transition-all"
           style={{ backgroundColor: theme.cardBg }}
         >
           <div>
-            <div className="font-bold mb-1" style={{ color: theme.secondaryText }}>Overall Progress</div>
-            <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>{dashboardStats.overallProgress} %</div>
-            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 2% today</div>
+            <div className="font-bold mb-2 flex items-center gap-2" style={{ color: theme.secondaryText }}>
+              <Clock className="w-4 h-4" /> Optimal Time
+            </div>
+            <div className="text-2xl font-extrabold mb-1" style={{ color: theme.primaryText }}>{optimalStudyTime}</div>
+            <div className="text-xs font-medium text-gray-400">Based on your activity</div>
           </div>
-          <div className="w-12 h-12 rounded-xl flex items-center justify-center shadow-sm" style={{ backgroundColor: theme.highlight + '20' }}>
-            <TrendingUp className="w-6 h-6" style={{ color: theme.highlight }} />
+          <div className="absolute bottom-4 right-4 w-12 h-12 rounded-xl flex items-center justify-center shadow-sm" style={{ backgroundColor: theme.highlight + '20' }}>
+            <RhythmIcon className="w-6 h-6" style={{ color: theme.highlight }} />
           </div>
         </div>
 
         {/* Completed Tasks */}
         <div
-          className="border border-white/50 rounded-2xl p-6 shadow-sm flex items-center justify-between hover:shadow-md transition-all"
+          className="border border-white/50 rounded-2xl p-6 shadow-sm flex flex-col justify-between hover:shadow-md transition-all"
           style={{ backgroundColor: theme.cardBg }}
         >
           <div>
-            <div className="font-bold mb-1" style={{ color: theme.secondaryText }}>Completed Tasks</div>
+            <div className="font-bold mb-2" style={{ color: theme.secondaryText }}>Completed Tasks</div>
             <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>{dashboardStats.completedTasks}</div>
             <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 3 today</div>
           </div>
-          <div className="w-12 h-12 rounded-xl flex items-center justify-center shadow-sm" style={{ backgroundColor: theme.progressBar + '20' }}>
+          <div className="absolute bottom-4 right-4 w-12 h-12 rounded-xl flex items-center justify-center shadow-sm" style={{ backgroundColor: theme.progressBar + '20' }}>
             <CheckCircle className="w-6 h-6" style={{ color: theme.progressBar }} />
           </div>
         </div>
@@ -211,6 +236,11 @@ export const Dashboard: React.FC = () => {
           </Button>
         </div>
       )}
+
+      {/* Footer Area with Badge */}
+      <div className="mt-12 flex justify-center pb-6">
+        <AccessibilityBadge />
+      </div>
 
       {/* Modal (Unchanged) */}
       {showSubjectModal && (

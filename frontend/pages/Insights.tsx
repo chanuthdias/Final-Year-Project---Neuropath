@@ -1,5 +1,6 @@
+
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Image, FileText, Mic, ArrowUp, Edit, Trash2, Upload, HelpCircle, Plus, Bell, User as UserIcon, Maximize2, Minimize2, RefreshCcw, Eraser, MessageSquare } from 'lucide-react';
+import { Search, Image, FileText, Mic, ArrowUp, Edit, Trash2, Upload, HelpCircle, Plus, Bell, User as UserIcon, Maximize2, Minimize2, RefreshCcw, Eraser, MessageSquare, MicOff } from 'lucide-react';
 import { useStore } from '../store';
 import { Sidebar } from '../components/Sidebar';
 import { speak } from '../utils/speech';
@@ -13,14 +14,14 @@ interface Message {
 }
 
 export const Insights: React.FC = () => {
-  const { user, isTTSEnabled, theme, accessibilitySettings } = useStore();
-  const date = new Date();
+  const { user, isTTSEnabled, theme, accessibilitySettings, isDictating, setIsDictating, mood } = useStore();
 
   // Chat State
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
+  const recognitionRef = useRef<any>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -34,8 +35,64 @@ export const Insights: React.FC = () => {
     setInputValue('');
   };
 
+  // --- Dictation Logic ---
+  const toggleDictation = () => {
+    // @ts-ignore
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      alert("Speech recognition not supported in this browser.");
+      return;
+    }
+
+    if (isDictating) {
+      // Stop dictation
+      if (recognitionRef.current) recognitionRef.current.stop();
+      setIsDictating(false);
+    } else {
+      // Start dictation
+      setIsDictating(true);
+      const recognition = new Recognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onresult = (event: any) => {
+        let interimTranscript = '';
+        let finalTranscript = '';
+
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript;
+          } else {
+            interimTranscript += event.results[i][0].transcript;
+          }
+        }
+
+        if (finalTranscript) {
+          setInputValue(prev => prev + finalTranscript + ' ');
+        }
+      };
+
+      recognition.onerror = (e: any) => {
+        console.error("Dictation error", e);
+        setIsDictating(false);
+      };
+
+      recognition.onend = () => {
+        // Only auto-restart if we haven't explicitly stopped it in state
+        // But simpler to just stop on silence for now or let user toggle
+        if (isDictating) setIsDictating(false);
+      };
+
+      recognition.start();
+      recognitionRef.current = recognition;
+    }
+  };
+
   const handleSendMessage = async (text: string = inputValue) => {
     if (!text.trim()) return;
+
+    if (isDictating) toggleDictation(); // Stop dictation on send
 
     const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const userMsg: Message = { id: Date.now().toString(), role: 'user', text: text, timestamp };
@@ -69,13 +126,23 @@ export const Insights: React.FC = () => {
       const modelMsgId = (Date.now() + 1).toString();
       setMessages(prev => [...prev, { id: modelMsgId, role: 'model', text: '', timestamp: '' }]);
 
+      // --- Feature: Mood-based Gemini Tone ---
+      const moodInstruction = mood
+        ? `User is feeling ${mood}. Adjust your tone accordingly (e.g., if tired, be encouraging and simple; if happy, be energetic).`
+        : '';
+
+      const systemContext = `
+        ${moodInstruction}
+        User NeuroType: ${user?.neuroType || 'General'}
+      `;
+
       // Call Backend Proxy
       const response = await fetch('http://localhost:5000/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ contents: historyPayload }),
+        body: JSON.stringify({ contents: historyPayload, systemContext: systemContext }),
       });
 
       if (!response.ok) throw new Error("Backend connection failed");
@@ -156,6 +223,7 @@ export const Insights: React.FC = () => {
               onClick={startNewChat}
               role="button"
               tabIndex={0}
+              aria-label="New Chat"
             >
               <div className="w-6 h-6 bg-[#007bff] rounded-full flex items-center justify-center">
                 <Plus className="w-4 h-4 text-white" />
@@ -170,6 +238,7 @@ export const Insights: React.FC = () => {
                 type="text"
                 placeholder="Search Chats"
                 className="w-full bg-transparent border border-black/10 rounded-lg pl-9 pr-3 py-2 text-sm placeholder-black font-medium focus:outline-none focus:bg-white/10"
+                aria-label="Search Chats"
               />
             </div>
 
@@ -217,6 +286,7 @@ export const Insights: React.FC = () => {
                         ${isFocusMode ? 'bg-purple-100 text-purple-700 ring-2 ring-purple-500' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}
                     `}
                 title={isFocusMode ? "Exit Focus Mode" : "Enter Focus Mode"}
+                aria-label={isFocusMode ? "Exit Focus Mode" : "Enter Focus Mode"}
               >
                 {isFocusMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 <span className="hidden md:inline">{isFocusMode ? "Exit Focus" : "Focus Mode"}</span>
@@ -224,7 +294,7 @@ export const Insights: React.FC = () => {
 
               <div className="h-6 w-px bg-gray-200 hidden md:block"></div>
 
-              <button onClick={startNewChat} className="text-gray-400 hover:text-red-500 transition-colors p-2" title="Clear Chat">
+              <button onClick={startNewChat} className="text-gray-400 hover:text-red-500 transition-colors p-2" title="Clear Chat" aria-label="Clear Chat History">
                 <Eraser className="w-5 h-5" />
               </button>
 
@@ -309,12 +379,13 @@ export const Insights: React.FC = () => {
               <div className={`
                     border-2 transition-all rounded-[24px] p-2 pl-4 flex items-center bg-gray-50 
                     ${isLoading ? 'border-gray-100 opacity-80' : 'border-gray-200 focus-within:border-[#007bff] focus-within:bg-white focus-within:shadow-lg'}
+                    ${isDictating ? 'border-red-400 ring-2 ring-red-100' : ''}
                   `}>
                 <Plus className="w-8 h-8 text-gray-400 p-1.5 cursor-pointer hover:bg-gray-200 rounded-full transition-colors mr-2" />
 
                 <input
                   type="text"
-                  placeholder={isLoading ? "Please wait..." : "Ask anything..."}
+                  placeholder={isDictating ? "Listening..." : isLoading ? "Please wait..." : "Ask anything..."}
                   className="flex-1 outline-none text-base bg-transparent px-2 py-2 text-slate-700 placeholder-slate-400"
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
@@ -324,7 +395,14 @@ export const Insights: React.FC = () => {
                 />
 
                 <div className="flex items-center gap-2 pr-2">
-                  <Mic className="w-8 h-8 text-gray-400 p-1.5 cursor-pointer hover:bg-gray-200 rounded-full transition-colors" />
+                  <button
+                    onClick={toggleDictation}
+                    className={`p-1.5 rounded-full transition-colors ${isDictating ? 'bg-red-100 text-red-500 animate-pulse' : 'hover:bg-gray-200 text-gray-400'}`}
+                    title="Voice Input"
+                  >
+                    {isDictating ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+                  </button>
+
                   <button
                     onClick={() => handleSendMessage()}
                     disabled={!inputValue.trim() || isLoading}

@@ -22,7 +22,7 @@ export const MyLessons: React.FC = () => {
       savedLessons, toggleSavedLesson, lessonNotes, updateLessonNote, completeLesson,
       rateLesson, theme, accessibilitySettings, user,
       trackVideoSelection, pathVector, bookmarks, toggleBookmark, currentScreen,
-      isPopQuizOpen
+      isPopQuizOpen, struggleDetected, struggleType
    } = useStore();
 
    // --- Search & Library State ---
@@ -48,6 +48,52 @@ export const MyLessons: React.FC = () => {
    const [transcriptData, setTranscriptData] = useState<{ time: string, text: string }[]>([]);
 
    const messagesEndRef = useRef<HTMLDivElement>(null);
+   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+   // Struggle Detection -> Auto Pause
+   useEffect(() => {
+      if (struggleDetected && selectedVideo) {
+         // Attempt to pause video using postMessage to YouTube IFrame
+         iframeRef.current?.contentWindow?.postMessage('{"event":"command","func":"pauseVideo","args":""}', '*');
+      }
+   }, [struggleDetected, selectedVideo]);
+
+   // Voice Control Listener
+   useEffect(() => {
+      const handleVoiceAction = (e: any) => {
+         if (!selectedVideo) return;
+         const type = e.detail?.type;
+
+         if (type === 'rewind') {
+            // Without the full YT Player API object, we can't reliably get current time to subtract 30s.
+            // However, we can simulate a "restart" or handle it if we had the player instance.
+            // For this implementation, we'll try a generic seek command to 0 if "rewind" implies start over in this limited context, 
+            // OR simpler: just acknowledge we received it.
+            // If we wanted to restart:
+            // iframeRef.current?.contentWindow?.postMessage('{"event":"command","func":"seekTo","args":[0, true]}', '*');
+
+            // Better UX for demo: notify user
+            showNotification("Rewind command received (Mock)", "info");
+         }
+
+         if (type === 'next-video') {
+            if (relatedVideos.length > 0) {
+               handleVideoSelect(relatedVideos[0]);
+               showNotification("Playing next related video", "success");
+            } else {
+               showNotification("No related videos to play next", "info");
+            }
+         }
+
+         if (type === 'open-notes') {
+            setActiveTab('notes');
+            showNotification("Switched to Notes tab", "success");
+         }
+      };
+
+      window.addEventListener('voice-action', handleVoiceAction);
+      return () => window.removeEventListener('voice-action', handleVoiceAction);
+   }, [selectedVideo, relatedVideos]);
 
    // --- Initial Setup & Offline Logic ---
    useEffect(() => {
@@ -103,7 +149,7 @@ export const MyLessons: React.FC = () => {
          return;
       }
 
-      if (videos.length === 0 && savedLessons.length === 0) {
+      if (videos.length === 0) {
          handleSearchInternal("Science Technology Education");
       }
    }, [lessonSearchQuery, selectedSubjects, extraLearningComments, navigatedFromResume, isOffline, currentScreen]);
@@ -494,6 +540,7 @@ export const MyLessons: React.FC = () => {
             <div className={`flex-1 flex flex-col ${isFocusMode ? 'justify-center bg-black' : 'bg-gray-100 p-4 lg:p-6'} overflow-y-auto`}>
                <div className={`relative w-full ${isFocusMode ? 'h-full max-h-screen' : 'aspect-video bg-black rounded-xl shadow-lg overflow-hidden'}`}>
                   <iframe
+                     ref={iframeRef}
                      className="w-full h-full"
                      src={`https://www.youtube.com/embed/${selectedVideo.id}?enablejsapi=1${accessibilitySettings.muteSounds ? '&mute=1' : ''}`}
                      title="YouTube video player"

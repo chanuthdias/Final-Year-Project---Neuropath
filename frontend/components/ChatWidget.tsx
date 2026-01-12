@@ -13,12 +13,20 @@ interface Message {
 }
 
 export const ChatWidget: React.FC = () => {
-  const { isChatWidgetOpen, toggleChatWidget, user, isTTSEnabled, theme, accessibilitySettings, pathVector } = useStore();
+  const {
+    isChatWidgetOpen, toggleChatWidget, user, isTTSEnabled, theme,
+    accessibilitySettings, pathVector, mood, lastCompletionEvent,
+    dashboardStats
+  } = useStore();
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Track last known completion event to prevent duplicate praises
+  const prevCompletionEvent = useRef(lastCompletionEvent);
 
   // Auto-scroll
   useEffect(() => {
@@ -37,6 +45,90 @@ export const ChatWidget: React.FC = () => {
     }
   }, [isChatWidgetOpen]);
 
+  // --- Feature: Burnout Predictor (Gentle Check-in) ---
+  useEffect(() => {
+    // Logic: If study time is low compared to average, and it's late in the day (simulated check)
+    // Check only once per session load or when stats significantly change
+    if (dashboardStats.avgFocusTime > 0 && dashboardStats.focusTimeToday < dashboardStats.avgFocusTime * 0.3) {
+      // Add a small delay to not bombard immediately
+      const timer = setTimeout(() => {
+        const alreadyChecked = messages.some(m => m.text.includes("studied less today"));
+        if (!alreadyChecked) {
+          const checkInMsg: Message = {
+            id: 'burnout-check',
+            role: 'model',
+            text: "I noticed you've studied a bit less today than usual. No pressure at all, but checking in - is everything okay? Remember to take breaks if you're feeling overwhelmed.",
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          };
+          setMessages(prev => [...prev, checkInMsg]);
+        }
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [dashboardStats.focusTimeToday]);
+
+  // --- Feature: Positive Reinforcement Loop ---
+  useEffect(() => {
+    // Check if a new completion event occurred
+    if (lastCompletionEvent > prevCompletionEvent.current) {
+      prevCompletionEvent.current = lastCompletionEvent;
+      triggerPraiseGenerator();
+    }
+  }, [lastCompletionEvent]);
+
+  const triggerPraiseGenerator = async () => {
+    // 1. Construct prompt for praise
+    const prompt = `
+        The user just completed a learning module! 
+        User's current mood: ${mood || 'Neutral'}.
+        User's neuro-profile: ${user?.neuroType || 'General'}.
+        
+        Generate a short, enthusiastic, 1-sentence praise message. 
+        If the mood is "Tired" or "Stressed", be extra gentle and encouraging.
+        If "Happy" or "Great", be high energy.
+        Mention their consistency if applicable.
+      `;
+
+    // 2. Call API (hidden from user chat history until response)
+    try {
+      const response = await fetch('http://localhost:5000/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }]
+        }),
+      });
+
+      if (response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let fullText = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          fullText += decoder.decode(value, { stream: true });
+        }
+
+        if (fullText) {
+          const praiseMsg: Message = {
+            id: `praise-${Date.now()}`,
+            role: 'model',
+            text: "🎉 " + fullText, // Add emoji for flair
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          };
+          setMessages(prev => [...prev, praiseMsg]);
+          // Voice it aloud optionally
+          if (isTTSEnabled) speak(fullText, true);
+
+          // Ensure chat is open so they see it (optional, maybe intrusive?)
+          // if (!isChatWidgetOpen) toggleChatWidget(); 
+        }
+      }
+    } catch (e) {
+      console.error("Failed to generate praise", e);
+    }
+  };
+
   const handleSendMessage = async (text: string = inputValue) => {
     if (!text.trim()) return;
 
@@ -44,7 +136,6 @@ export const ChatWidget: React.FC = () => {
     const userMsg: Message = { id: Date.now().toString(), role: 'user', text: text, timestamp };
 
     // ADHD Mode: Automatically append instructions
-    // Fix: use 'ADHD' instead of 'adhd' to match type definition
     const isADHD = theme.name === 'ADHD' || accessibilitySettings.profile === 'ADHD';
     let promptForBackend = text;
     if (isADHD) {
@@ -62,12 +153,18 @@ export const ChatWidget: React.FC = () => {
       parts: [{ text: promptForBackend }]
     });
 
-    // Construct system context from PathVector
+    // --- Feature: Mood-based Gemini Tone ---
+    // Construct system context from PathVector AND Mood
+    const moodInstruction = mood
+      ? `User is feeling ${mood}. Adjust your tone accordingly (e.g., if tired, be encouraging and simple; if happy, be energetic).`
+      : '';
+
     const systemContext = `
       Adaptive Profile:
       - Pacing Preference: ${pathVector.pacing > 0.6 ? 'Fast, concise' : 'Normal, detailed'}
       - Math Support: ${pathVector.math_support > 0.5 ? 'High (Visual)' : 'Standard'}
       - Sensory Load: ${pathVector.sensory_load < 0.4 ? 'Low (Calm)' : 'Standard'}
+      ${moodInstruction}
     `;
 
     setMessages(prev => [...prev, userMsg]);
@@ -146,6 +243,7 @@ export const ChatWidget: React.FC = () => {
     <>
       {/* Floating Action Button */}
       <button
+        id="chat-widget-btn"
         onClick={toggleChatWidget}
         className={`
             fixed bottom-6 right-6 z-[60] w-14 h-14 rounded-full shadow-xl flex items-center justify-center transition-all duration-300 hover:scale-105 hover:shadow-2xl

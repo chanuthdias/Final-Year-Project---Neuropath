@@ -3,13 +3,14 @@ import React, { useState } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { useStore } from '../store';
 import { Button } from '../components/UI';
-import { Printer, Calendar, Clock, BookOpen, TrendingUp, Share2, Shield, Mail, CheckCircle, Copy } from 'lucide-react';
+import { Printer, Calendar, Clock, BookOpen, TrendingUp, Shield, Mail, CheckCircle, Copy, Eye, EyeOff } from 'lucide-react';
 
 export const Summary: React.FC = () => {
     const { user, dashboardStats, theme, showNotification } = useStore();
     const [inviteEmail, setInviteEmail] = useState('');
     const [inviteSent, setInviteSent] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [isAnonymous, setIsAnonymous] = useState(false);
 
     const handlePrint = () => {
         window.print();
@@ -33,6 +34,9 @@ export const Summary: React.FC = () => {
         showNotification("Portal link copied", "info");
     };
 
+    const displayName = isAnonymous ? `Student #${Math.floor(Math.random() * 10000)}` : user?.name;
+    const displayEmail = isAnonymous ? 'anonymized@neuropath.edu' : user?.email;
+
     return (
         <DashboardLayout>
             <div className="max-w-5xl mx-auto pb-10">
@@ -41,9 +45,19 @@ export const Summary: React.FC = () => {
                         <h1 className="text-3xl font-bold mb-1" style={{ color: theme.primaryText }}>Progress & Reports</h1>
                         <p className="text-lg" style={{ color: theme.secondaryText }}>Summary for Parents & Teachers</p>
                     </div>
-                    <Button onPress={handlePrint} className="flex items-center gap-2 shadow-lg">
-                        <Printer className="w-5 h-5" /> Print PDF
-                    </Button>
+                    <div className="flex gap-3">
+                        <Button
+                            variant="outline"
+                            onPress={() => setIsAnonymous(!isAnonymous)}
+                            className="flex items-center gap-2"
+                        >
+                            {isAnonymous ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                            {isAnonymous ? "Show Name" : "Anonymize"}
+                        </Button>
+                        <Button onPress={handlePrint} className="flex items-center gap-2 shadow-lg">
+                            <Printer className="w-5 h-5" /> Export PDF
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="grid lg:grid-cols-3 gap-8">
@@ -51,60 +65,75 @@ export const Summary: React.FC = () => {
                     {/* Main Report Column */}
                     <div className="lg:col-span-2 space-y-8 print-only w-full">
 
-                        <div className="bg-white p-8 rounded-[30px] shadow-sm border border-gray-200">
+                        <div className="bg-white p-8 rounded-[30px] shadow-sm border border-gray-200" id="printable-report">
                             {/* Report Header */}
                             <div className="border-b border-gray-200 pb-6 mb-6 flex justify-between items-start">
                                 <div>
-                                    <h2 className="text-2xl font-bold text-gray-900 mb-1">Student Progress Report</h2>
-                                    <p className="text-gray-500">Generated on {new Date().toLocaleDateString()}</p>
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <div className="bg-blue-600 w-6 h-6 rounded-md flex items-center justify-center text-white text-xs font-bold">N</div>
+                                        <h2 className="text-2xl font-bold text-gray-900">Weekly Progress Report</h2>
+                                    </div>
+                                    <p className="text-gray-500 text-sm">Generated on {new Date().toLocaleDateString()}</p>
                                 </div>
                                 <div className="text-right">
-                                    <div className="font-bold text-lg text-gray-900">{user?.name}</div>
-                                    <div className="text-sm text-gray-500">{user?.email}</div>
+                                    <div className="font-bold text-lg text-gray-900">{displayName}</div>
+                                    <div className="text-sm text-gray-500">{displayEmail}</div>
+                                    <div className="text-xs text-blue-600 mt-1">{user?.neuroType} Support Plan</div>
                                 </div>
                             </div>
 
                             {/* Key Stats Grid */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
+                            <div className="grid grid-cols-2 gap-6 mb-8">
                                 <div className="p-5 bg-blue-50 rounded-2xl border border-blue-100">
-                                    <div className="flex items-center gap-2 mb-2 text-blue-800 font-bold text-sm uppercase tracking-wide">
+                                    <div className="flex items-center gap-2 mb-2 text-blue-800 font-bold text-xs uppercase tracking-wide">
                                         <Clock className="w-4 h-4" /> Avg Focus Time
                                     </div>
                                     <div className="text-3xl font-bold text-gray-900">{dashboardStats.avgFocusTime}m <span className="text-sm font-normal text-gray-500">/ session</span></div>
                                 </div>
                                 <div className="p-5 bg-green-50 rounded-2xl border border-green-100">
-                                    <div className="flex items-center gap-2 mb-2 text-green-800 font-bold text-sm uppercase tracking-wide">
-                                        <BookOpen className="w-4 h-4" /> Tasks Completed
+                                    <div className="flex items-center gap-2 mb-2 text-green-800 font-bold text-xs uppercase tracking-wide">
+                                        <BookOpen className="w-4 h-4" /> Completion Rate
                                     </div>
-                                    <div className="text-3xl font-bold text-gray-900">{dashboardStats.completedTasks}</div>
+                                    <div className="text-3xl font-bold text-gray-900">{Math.round((dashboardStats.completedTasks / (dashboardStats.completedTasks + 5)) * 100)}%</div>
                                 </div>
                                 <div className="p-5 bg-purple-50 rounded-2xl border border-purple-100">
-                                    <div className="flex items-center gap-2 mb-2 text-purple-800 font-bold text-sm uppercase tracking-wide">
+                                    <div className="flex items-center gap-2 mb-2 text-purple-800 font-bold text-xs uppercase tracking-wide">
                                         <TrendingUp className="w-4 h-4" /> Consistency
                                     </div>
-                                    <div className="text-3xl font-bold text-gray-900">{dashboardStats.learningStreak} <span className="text-sm font-normal text-gray-500">day streak</span></div>
+                                    <div className="text-3xl font-bold text-gray-900">{dashboardStats.learningStreak} <span className="text-sm font-normal text-gray-500">days</span></div>
                                 </div>
                                 <div className="p-5 bg-orange-50 rounded-2xl border border-orange-100">
-                                    <div className="flex items-center gap-2 mb-2 text-orange-800 font-bold text-sm uppercase tracking-wide">
-                                        <Calendar className="w-4 h-4" /> Active Modules
+                                    <div className="flex items-center gap-2 mb-2 text-orange-800 font-bold text-xs uppercase tracking-wide">
+                                        <Calendar className="w-4 h-4" /> Total Hours
                                     </div>
-                                    <div className="text-3xl font-bold text-gray-900">{dashboardStats.activeModules}</div>
+                                    <div className="text-3xl font-bold text-gray-900">{dashboardStats.studyTimeHours}h {dashboardStats.studyTimeMinutes}m</div>
+                                </div>
+                            </div>
+
+                            {/* Topics Section */}
+                            <div className="mb-8">
+                                <h3 className="font-bold text-gray-900 mb-3 text-sm uppercase tracking-wide border-b pb-2">Focus Areas</h3>
+                                <div className="flex flex-wrap gap-2">
+                                    {dashboardStats.favoriteTopics?.map((topic, i) => (
+                                        <span key={i} className="bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200">
+                                            {topic}
+                                        </span>
+                                    )) || <span className="text-gray-400 text-sm">No topics recorded yet.</span>}
                                 </div>
                             </div>
 
                             {/* Teacher Note */}
-                            <div className="mb-4">
-                                <h3 className="font-bold text-gray-900 mb-3 border-b pb-2">Automated Observations</h3>
+                            <div className="mb-4 bg-gray-50 p-6 rounded-2xl border border-gray-100">
+                                <h3 className="font-bold text-gray-900 mb-3 text-sm">Automated Insight</h3>
                                 <p className="text-gray-600 leading-relaxed text-sm">
-                                    {user?.name} has shown consistent engagement with visual learning materials.
-                                    The average focus duration suggests that 25-minute sessions are optimal.
-                                    Progress in Science and Mathematics modules is steady.
-                                    Recommended to continue utilizing the text-to-speech features for complex reading passages.
+                                    {displayName} demonstrates strong engagement during morning sessions (09:00 - 11:00).
+                                    Response to visual aids in Physics modules has been positive.
+                                    Suggest maintaining current pacing of 20-minute intervals to avoid burnout.
                                 </p>
                             </div>
 
                             <div className="text-center text-[10px] text-gray-400 mt-8 pt-4 border-t">
-                                NeuroPath Learning Systems Inc. • Privacy Protected Report
+                                NeuroPath Learning Systems Inc. • Privacy Protected Report • ID: {Math.random().toString(36).substr(2, 9).toUpperCase()}
                             </div>
                         </div>
                     </div>

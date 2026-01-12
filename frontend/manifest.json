@@ -1,0 +1,19 @@
+
+{
+  "short_name": "NeuroPath",
+  "name": "NeuroPath Learning Platform",
+  "icons": [
+    {
+      "src": "https://api.dicebear.com/7.x/shapes/svg?seed=NeuroPath&backgroundColor=007bff",
+      "type": "image/svg+xml",
+      "sizes": "192x192 512x512"
+    }
+  ],
+  "start_url": ".",
+  "display": "standalone",
+  "theme_color": "#007bff",
+  "background_color": "#ffffff",
+  "orientation": "portrait",
+  "scope": "/",
+  "description": "Adaptive learning for neurodivergent students with offline support."
+}

@@ -35,6 +35,7 @@ export interface DashboardStats {
   // New Focus Goal Fields
   focusGoalMinutes: number;
   focusTimeToday: number;
+  favoriteTopics: string[]; // For Export
 }
 
 export interface Lesson {
@@ -72,6 +73,16 @@ export interface PathVector {
   nav_aids: number;    // 0-1: Need for clear navigation/large targets (Dyspraxia)
   math_support: number;// 0-1: Need for visual math aids (Dyscalculia)
   sensory_load: number;// 0-1: Tolerance for sensory input. Low = Calm Mode (ASD)
+}
+
+export interface FairnessLog {
+  id: string;
+  timestamp: string;
+  oldVector: PathVector;
+  newVector: PathVector;
+  reason: string;
+  disparityScore: number;
+  action: 'tweak' | 'audit' | 'initial';
 }
 
 // --- Theme Definitions ---
@@ -174,7 +185,7 @@ const SCORE_MAP: Record<string, number> = {
 
 export interface AccessibilitySettings {
   profile: 'ASD' | 'ADHD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General' | null;
-  contentScaling: number; // 100 is default
+  contentScaling: number;
   bigTextMode: boolean;
   readableFont: boolean;
   highlightTitles: boolean;
@@ -195,11 +206,21 @@ export interface AccessibilitySettings {
   bigCursor: boolean;
 
   // New Safety & Sensory Features
-  sensoryIntensity: number; // 0 to 10
+  sensoryIntensity: number;
   noSurpriseMode: boolean;
-  brightness: number; // 50 to 150
-  appVolume: number; // 0 to 1
+  brightness: number;
+  appVolume: number;
   isQuietMode: boolean;
+  animationSpeed: number;
+
+  // Voice Control
+  voiceControlEnabled: boolean;
+}
+
+export interface SensoryPreset {
+  id: string;
+  name: string;
+  settings: Partial<AccessibilitySettings>;
 }
 
 interface Notification {
@@ -212,7 +233,6 @@ interface AppState {
   currentScreen: Screen;
   setScreen: (screen: Screen) => void;
 
-  // Theme & Mode State
   theme: Theme;
   pathVector: PathVector;
   setMode: (modeName: string) => void;
@@ -220,7 +240,6 @@ interface AppState {
   determineTheme: () => void;
   saveNeuroType: (type: string) => Promise<void>;
 
-  // Emotional & Sensory State
   mood: string | null;
   setMood: (mood: string) => void;
   isOverloaded: boolean;
@@ -229,28 +248,54 @@ interface AppState {
   triggerConfetti: () => void;
   toggleQuietMode: () => void;
 
-  // Adaptive Logic State
+  struggleDetected: boolean;
+  struggleType: 'frustration' | 'stuck' | null;
+  setStruggleDetected: (status: boolean, type?: 'frustration' | 'stuck') => void;
+
+  // Crisis Detection
+  isCrisisModalOpen: boolean;
+  setCrisisModalOpen: (isOpen: boolean) => void;
+
+  // Onboarding Tour
+  hasSeenTour: boolean;
+  completeTour: () => void;
+
+  // Weekly Insight
+  isInsightModalOpen: boolean;
+  toggleInsightModal: () => void;
+
+  overloadHistory: number[];
+  logOverloadEvent: (sessionMinutes: number) => void;
+
+  presets: SensoryPreset[];
+  savePreset: (name: string) => void;
+  applyPreset: (id: string) => void;
+  deletePreset: (id: string) => void;
+
+  sessionLogs: number[];
+  optimalStudyTime: string;
+  logStudySession: () => void;
+
+  difficultyLevel: number;
+  adaptDifficulty: (performance: 'pass' | 'fail' | 'struggle') => void;
+
   videoSkipCount: number;
   lastVideoSelectTime: number;
   trackVideoSelection: () => void;
 
-  // Pop Quiz State
   videosSinceLastQuiz: number;
   isPopQuizOpen: boolean;
   closePopQuiz: () => void;
 
-  // Notification System
   notification: Notification | null;
   showNotification: (message: string, type?: 'success' | 'error' | 'info') => void;
   clearNotification: () => void;
 
-  // App Connectivity & Install
   isOffline: boolean;
   setOffline: (status: boolean) => void;
   pwaPrompt: any;
   setPwaPrompt: (event: any) => void;
 
-  // Focus Timer System
   isFocusTimerRunning: boolean;
   focusTimeRemaining: number;
   initialFocusTime: number;
@@ -258,14 +303,28 @@ interface AppState {
   stopFocusTimer: () => void;
   tickFocusTimer: () => void;
 
-  // Accessibility State
   isTTSEnabled: boolean;
   toggleTTS: () => void;
   accessibilitySettings: AccessibilitySettings;
   updateAccessibilitySetting: (settings: Partial<AccessibilitySettings>) => void;
   resetAccessibilitySettings: () => void;
+  lastSpokenPhrase: string;
+  setLastSpokenPhrase: (text: string) => void;
 
-  // Auth State
+  // Voice State
+  isDictating: boolean;
+  setIsDictating: (status: boolean) => void;
+
+  // Event Triggers
+  lastCompletionEvent: number; // Timestamp of last lesson completion
+
+  // Fairness & Audit
+  disparityScore: number; // Lower is better
+  fairnessReason: string;
+  fairnessHistory: FairnessLog[];
+  reportUnfairness: (feedback: string) => Promise<{ suggestion: PathVector, reason: string }>;
+  applyFairnessTweak: (vector: PathVector, reason: string) => void;
+
   user: { name: string; email: string; neuroType?: string } | null;
   googleAccessToken: string | null;
   isLoading: boolean;
@@ -275,23 +334,19 @@ interface AppState {
   loginWithGoogle: (accessToken: string) => Promise<void>;
   logout: () => void;
 
-  // Logout Modal State
   isLogoutModalOpen: boolean;
   openLogoutModal: () => void;
   closeLogoutModal: () => void;
 
-  // Chat Widget State
   isChatWidgetOpen: boolean;
   toggleChatWidget: () => void;
 
-  // Dashboard Stats
   dashboardStats: DashboardStats;
   achievements: Achievement[];
   fetchDashboardStats: () => Promise<void>;
   triggerWeeklySummary: () => void;
   updateFocusGoal: (minutes: number) => void;
 
-  // Course & Learning Path State
   selectedSubjects: string[];
   extraLearningComments: string;
   updateLearningPreferences: (subjects: string[], comments: string) => void;
@@ -309,12 +364,10 @@ interface AppState {
   lessonSearchQuery: string;
   setLessonSearchQuery: (query: string) => void;
 
-  // Library & Content
   savedLessons: Lesson[];
   toggleSavedLesson: (lesson: Lesson) => void;
 
-  // New Bookmark Feature
-  bookmarks: string[]; // List of Lesson IDs
+  bookmarks: string[];
   toggleBookmark: (lessonId: string) => void;
 
   lessonNotes: Record<string, string>;
@@ -322,14 +375,12 @@ interface AppState {
   completeLesson: (videoId: string) => void;
   rateLesson: (videoId: string, rating: number) => void;
 
-  // Video Progress & Playlists
-  videoProgress: Record<string, number>; // videoId -> seconds
+  videoProgress: Record<string, number>;
   updateVideoProgress: (videoId: string, seconds: number) => void;
   playlists: Playlist[];
   createPlaylist: (name: string, videoIds?: string[]) => void;
   addToPlaylist: (playlistId: string, videoId: string) => void;
 
-  // Quiz State
   questions: Question[];
   fetchQuestions: () => Promise<void>;
   currentQuestionIndex: number;
@@ -376,7 +427,9 @@ const DEFAULT_ACCESSIBILITY_SETTINGS: AccessibilitySettings = {
   noSurpriseMode: false,
   brightness: 100,
   appVolume: 1,
-  isQuietMode: false
+  isQuietMode: false,
+  animationSpeed: 1,
+  voiceControlEnabled: true // Default enabled for demo
 };
 
 const DEFAULT_PATH_VECTOR: PathVector = {
@@ -400,7 +453,6 @@ export const useStore = create<AppState>((set, get) => ({
   theme: THEMES.ADHD,
   pathVector: DEFAULT_PATH_VECTOR,
 
-  // Initialize from LocalStorage
   initializePreferences: () => {
     const savedMode = localStorage.getItem('neuroPath_mode');
     if (savedMode && THEMES[savedMode]) {
@@ -412,6 +464,11 @@ export const useStore = create<AppState>((set, get) => ({
       try {
         set({ accessibilitySettings: { ...DEFAULT_ACCESSIBILITY_SETTINGS, ...JSON.parse(savedSettings) } });
       } catch (e) { console.error("Failed to parse settings", e); }
+    }
+
+    const savedTour = localStorage.getItem('neuroPath_tourCompleted');
+    if (savedTour) {
+      set({ hasSeenTour: true });
     }
 
     const savedVector = localStorage.getItem('neuroPath_vector');
@@ -427,6 +484,49 @@ export const useStore = create<AppState>((set, get) => ({
         set({ bookmarks: JSON.parse(savedBookmarks) });
       } catch (e) { }
     }
+
+    const savedPresets = localStorage.getItem('neuroPath_presets');
+    if (savedPresets) {
+      try {
+        set({ presets: JSON.parse(savedPresets) });
+      } catch (e) { }
+    }
+
+    const savedOverload = localStorage.getItem('neuroPath_overloadHistory');
+    if (savedOverload) {
+      try {
+        set({ overloadHistory: JSON.parse(savedOverload) });
+      } catch (e) { }
+    }
+
+    // Load Fairness History
+    const savedFairness = localStorage.getItem('neuroPath_fairnessHistory');
+    if (savedFairness) {
+      try {
+        set({ fairnessHistory: JSON.parse(savedFairness) });
+      } catch (e) { }
+    }
+
+    const savedSessions = localStorage.getItem('neuroPath_sessions');
+    if (savedSessions) {
+      try {
+        const sessions = JSON.parse(savedSessions);
+        set({ sessionLogs: sessions });
+
+        const hours = sessions.map((t: number) => new Date(t).getHours());
+        if (hours.length > 0) {
+          const counts = { Morning: 0, Afternoon: 0, Evening: 0, Night: 0 };
+          hours.forEach((h: number) => {
+            if (h >= 5 && h < 12) counts.Morning++;
+            else if (h >= 12 && h < 17) counts.Afternoon++;
+            else if (h >= 17 && h < 23) counts.Evening++;
+            else counts.Night++;
+          });
+          const optimal = Object.keys(counts).reduce((a, b) => counts[a as keyof typeof counts] > counts[b as keyof typeof counts] ? a : b);
+          set({ optimalStudyTime: optimal });
+        }
+      } catch (e) { }
+    }
   },
 
   setMode: (modeName) => {
@@ -435,17 +535,15 @@ export const useStore = create<AppState>((set, get) => ({
     localStorage.setItem('neuroPath_mode', modeName);
 
     const currentSettings = get().accessibilitySettings;
-    // When switching modes, reset to appropriate defaults
     const newSettings = { ...currentSettings, profile: modeName as any };
 
-    // Mode-specific presets
     if (modeName === 'Dyslexia') {
       newSettings.readingGuide = true;
     } else if (modeName === 'ASD') {
       newSettings.muteSounds = false;
       newSettings.stopAnimations = true;
       newSettings.contrast = 'light';
-      newSettings.sensoryIntensity = 5; // Default safe sensory level
+      newSettings.sensoryIntensity = 5;
     } else if (modeName === 'ADHD') {
       newSettings.highlightHover = true;
     } else if (modeName === 'General') {
@@ -474,7 +572,6 @@ export const useStore = create<AppState>((set, get) => ({
     const selectedTheme = max.score > 0 && THEMES[max.id] ? THEMES[max.id] : THEMES.General;
     const modeId = max.score > 0 ? max.id : 'General';
 
-    // Calculate Path Vector based on scores (0-100 mapped to 0-1)
     const newVector: PathVector = {
       audio: scores.dyslexia / 100,
       pacing: scores.adhd / 100,
@@ -486,13 +583,12 @@ export const useStore = create<AppState>((set, get) => ({
     set({ theme: selectedTheme, pathVector: newVector });
     localStorage.setItem('neuroPath_vector', JSON.stringify(newVector));
 
-    // Also auto-configure accessibility settings based on vector
     const currentSettings = get().accessibilitySettings;
     const autoSettings = { ...currentSettings };
 
     if (newVector.sensory_load < 0.4) {
       autoSettings.stopAnimations = true;
-      autoSettings.sensoryIntensity = 7; // High sensory protection
+      autoSettings.sensoryIntensity = 7;
     }
     if (newVector.nav_aids > 0.6) {
       autoSettings.highlightLinks = true;
@@ -518,14 +614,12 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
-  // Mood & Sensory
   mood: null,
   setMood: (mood) => set({ mood }),
   isOverloaded: false,
   setOverloaded: (status) => set({ isOverloaded: status }),
   showConfetti: false,
   triggerConfetti: () => {
-    // Respect ASD settings - avoid overwhelming
     const { theme } = get();
     if (theme.name === 'ASD') return;
     set({ showConfetti: true });
@@ -541,14 +635,97 @@ export const useStore = create<AppState>((set, get) => ({
       brightness: isQuiet ? 70 : 100,
       stopAnimations: isQuiet,
       hideImages: isQuiet,
-      sensoryIntensity: isQuiet ? 8 : state.accessibilitySettings.sensoryIntensity // Bump up safety intensity
+      sensoryIntensity: isQuiet ? 8 : state.accessibilitySettings.sensoryIntensity
     };
 
     state.showNotification(isQuiet ? "Quiet Mode Enabled" : "Quiet Mode Disabled", "info");
     return { accessibilitySettings: newSettings };
   }),
 
-  // Auto-switch Logic
+  overloadHistory: [],
+  logOverloadEvent: (min) => {
+    const hist = [...get().overloadHistory, min];
+    set({ overloadHistory: hist });
+    localStorage.setItem('neuroPath_overloadHistory', JSON.stringify(hist));
+  },
+
+  presets: [],
+  savePreset: (name) => {
+    const newPreset = { id: Date.now().toString(), name, settings: get().accessibilitySettings };
+    const updatedPresets = [...get().presets, newPreset];
+    set({ presets: updatedPresets });
+    localStorage.setItem('neuroPath_presets', JSON.stringify(updatedPresets));
+    get().showNotification(`Preset "${name}" saved!`, "success");
+  },
+  applyPreset: (id) => {
+    const preset = get().presets.find(p => p.id === id);
+    if (preset) {
+      get().updateAccessibilitySetting(preset.settings);
+      get().showNotification(`Applied "${preset.name}" preset`, "success");
+    }
+  },
+  deletePreset: (id) => {
+    const updated = get().presets.filter(p => p.id !== id);
+    set({ presets: updated });
+    localStorage.setItem('neuroPath_presets', JSON.stringify(updated));
+  },
+
+  struggleDetected: false,
+  struggleType: null,
+  setStruggleDetected: (status, type = null) => {
+    if (get().struggleDetected === status) return;
+    set({ struggleDetected: status, struggleType: type });
+  },
+
+  // Crisis Detection
+  isCrisisModalOpen: false,
+  setCrisisModalOpen: (isOpen) => set({ isCrisisModalOpen: isOpen }),
+
+  // Onboarding Tour
+  hasSeenTour: false,
+  completeTour: () => {
+    set({ hasSeenTour: true });
+    localStorage.setItem('neuroPath_tourCompleted', 'true');
+  },
+
+  // Weekly Insight
+  isInsightModalOpen: false,
+  toggleInsightModal: () => set((state) => ({ isInsightModalOpen: !state.isInsightModalOpen })),
+
+  sessionLogs: [],
+  optimalStudyTime: "Morning",
+  logStudySession: () => {
+    const now = Date.now();
+    const currentLogs = [...get().sessionLogs, now];
+
+    const hours = currentLogs.map(t => new Date(t).getHours());
+    const counts = { Morning: 0, Afternoon: 0, Evening: 0, Night: 0 };
+    hours.forEach(h => {
+      if (h >= 5 && h < 12) counts.Morning++;
+      else if (h >= 12 && h < 17) counts.Afternoon++;
+      else if (h >= 17 && h < 23) counts.Evening++;
+      else counts.Night++;
+    });
+
+    const optimal = Object.keys(counts).reduce((a, b) => counts[a as keyof typeof counts] > counts[b as keyof typeof counts] ? a : b);
+
+    set({ sessionLogs: currentLogs, optimalStudyTime: optimal });
+    localStorage.setItem('neuroPath_sessions', JSON.stringify(currentLogs));
+  },
+
+  difficultyLevel: 5,
+  adaptDifficulty: (performance) => {
+    set((state) => {
+      let newDifficulty = state.difficultyLevel;
+      if (performance === 'pass') newDifficulty = Math.min(10, state.difficultyLevel + 1);
+      else if (performance === 'struggle' || performance === 'fail') newDifficulty = Math.max(1, state.difficultyLevel - 1);
+
+      return { difficultyLevel: newDifficulty };
+    });
+    const level = get().difficultyLevel;
+    get().showNotification(`Content adapted. Difficulty level: ${level}/10`, 'info');
+  },
+
   videoSkipCount: 0,
   lastVideoSelectTime: 0,
   trackVideoSelection: () => {
@@ -556,13 +733,13 @@ export const useStore = create<AppState>((set, get) => ({
     const last = get().lastVideoSelectTime;
     const diff = now - last;
 
-    // If selected another video within 30 seconds
+    get().logStudySession();
+
     if (diff < 30000 && last !== 0) {
       const newCount = get().videoSkipCount + 1;
       set({ videoSkipCount: newCount });
 
       if (newCount >= 3) {
-        // Trigger auto-adaptation
         const currentVec = get().pathVector;
         const adaptedVec = {
           ...currentVec,
@@ -578,7 +755,6 @@ export const useStore = create<AppState>((set, get) => ({
     set({ lastVideoSelectTime: now });
   },
 
-  // Pop Quiz Logic
   videosSinceLastQuiz: 0,
   isPopQuizOpen: false,
   closePopQuiz: () => set({ isPopQuizOpen: false, videosSinceLastQuiz: 0 }),
@@ -592,7 +768,6 @@ export const useStore = create<AppState>((set, get) => ({
   },
   clearNotification: () => set({ notification: null }),
 
-  // Network & PWA
   isOffline: !navigator.onLine,
   setOffline: (status) => {
     set({ isOffline: status });
@@ -602,21 +777,21 @@ export const useStore = create<AppState>((set, get) => ({
   pwaPrompt: null,
   setPwaPrompt: (event) => set({ pwaPrompt: event }),
 
-  // Focus Timer Logic
   isFocusTimerRunning: false,
   focusTimeRemaining: 0,
   initialFocusTime: 0,
-  startFocusTimer: (minutes) => set({
-    isFocusTimerRunning: true,
-    focusTimeRemaining: minutes * 60,
-    initialFocusTime: minutes * 60
-  }),
+  startFocusTimer: (minutes) => {
+    get().logStudySession();
+    set({
+      isFocusTimerRunning: true,
+      focusTimeRemaining: minutes * 60,
+      initialFocusTime: minutes * 60
+    });
+  },
   stopFocusTimer: () => set({ isFocusTimerRunning: false, focusTimeRemaining: 0 }),
   tickFocusTimer: () => set((state) => {
-    // Calculate minutes elapsed to add to focusTimeToday
-    // This is a simplified simulation. In a real app, we'd track last tick time.
     let newFocusTimeToday = state.dashboardStats.focusTimeToday;
-    if (state.focusTimeRemaining % 60 === 0) { // Every minute
+    if (state.focusTimeRemaining % 60 === 0) {
       newFocusTimeToday += 1;
     }
 
@@ -652,10 +827,71 @@ export const useStore = create<AppState>((set, get) => ({
   }),
   resetAccessibilitySettings: () => {
     set({ accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS });
-    set({ theme: THEMES.General }); // Reset theme to General
+    set({ theme: THEMES.General });
     localStorage.removeItem('neuroPath_settings');
     localStorage.removeItem('neuroPath_mode');
     get().showNotification("Settings reset to defaults", "info");
+  },
+
+  lastSpokenPhrase: '',
+  setLastSpokenPhrase: (text) => set({ lastSpokenPhrase: text }),
+
+  isDictating: false,
+  setIsDictating: (status) => set({ isDictating: status }),
+
+  // Last Completion Event Tracker
+  lastCompletionEvent: 0,
+
+  // Fairness & Audit
+  disparityScore: 0.05,
+  fairnessReason: "Balanced pacing for diverse neuro-groups.",
+  fairnessHistory: [],
+  reportUnfairness: async (feedback: string) => {
+    // Simulate Gemini Processing
+    await new Promise(resolve => setTimeout(resolve, 1500));
+
+    // Heuristic logic to mock "AI Suggestions" based on feedback keywords
+    const current = get().pathVector;
+    let suggestion = { ...current };
+    let reason = "Analysis suggests balancing cognitive load based on feedback.";
+
+    if (feedback.toLowerCase().includes("fast") || feedback.toLowerCase().includes("speed")) {
+      suggestion.pacing = Math.max(0.1, current.pacing - 0.2);
+      reason = "User feedback indicates pacing is too fast. Reducing pacing coefficient by 0.2 to accommodate slower processing speeds.";
+    } else if (feedback.toLowerCase().includes("bright") || feedback.toLowerCase().includes("color")) {
+      suggestion.sensory_load = Math.max(0.1, current.sensory_load - 0.2);
+      reason = "User reports sensory discomfort. Lowering sensory load vector to reduce visual intensity.";
+    } else if (feedback.toLowerCase().includes("text") || feedback.toLowerCase().includes("read")) {
+      suggestion.audio = Math.min(1, current.audio + 0.2);
+      reason = "Reading difficulty reported. Increasing audio support preference to compensate for text-heavy content.";
+    }
+
+    return { suggestion, reason };
+  },
+  applyFairnessTweak: (vector, reason) => {
+    const oldVector = get().pathVector;
+    const newScore = Math.max(0.01, get().disparityScore - 0.01); // Simulate improvement
+
+    const log: FairnessLog = {
+      id: Date.now().toString(),
+      timestamp: new Date().toISOString(),
+      oldVector,
+      newVector: vector,
+      reason,
+      disparityScore: newScore,
+      action: 'tweak'
+    };
+
+    set(state => ({
+      pathVector: vector,
+      disparityScore: newScore,
+      fairnessReason: "Manually adjusted based on user fairness feedback.",
+      fairnessHistory: [log, ...state.fairnessHistory].slice(0, 5) // Keep last 5
+    }));
+
+    localStorage.setItem('neuroPath_fairnessHistory', JSON.stringify(get().fairnessHistory));
+    localStorage.setItem('neuroPath_vector', JSON.stringify(vector));
+    get().showNotification("Fairness tweak applied & audited.", "success");
   },
 
   user: null,
@@ -742,11 +978,17 @@ export const useStore = create<AppState>((set, get) => ({
       theme: THEMES.ADHD, activeCourse: null, startedCourses: [], selectedSubjects: [],
       extraLearningComments: '', accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
       isFocusTimerRunning: false, focusTimeRemaining: 0, savedLessons: [], lessonNotes: {},
-      videoProgress: {}, mood: null, bookmarks: [], videosSinceLastQuiz: 0, isPopQuizOpen: false
+      videoProgress: {}, mood: null, bookmarks: [], videosSinceLastQuiz: 0, isPopQuizOpen: false,
+      sessionLogs: [], overloadHistory: [], presets: [], isDictating: false, lastCompletionEvent: 0,
+      fairnessHistory: [], isCrisisModalOpen: false, hasSeenTour: false, isInsightModalOpen: false
     });
     localStorage.removeItem('neuroPath_mode');
     localStorage.removeItem('neuroPath_settings');
     localStorage.removeItem('neuroPath_bookmarks');
+    localStorage.removeItem('neuroPath_presets');
+    localStorage.removeItem('neuroPath_overloadHistory');
+    localStorage.removeItem('neuroPath_fairnessHistory');
+    localStorage.removeItem('neuroPath_tourCompleted');
   },
 
   isLogoutModalOpen: false,
@@ -759,7 +1001,8 @@ export const useStore = create<AppState>((set, get) => ({
   dashboardStats: {
     overallProgress: 0, completedTasks: 0, studyTimeHours: 0, studyTimeMinutes: 0,
     focusScore: 0, activeModules: 0, learningStreak: 0, avgFocusTime: 0,
-    dailyGoalTarget: 2, dailyGoalCurrent: 0, focusGoalMinutes: 60, focusTimeToday: 35
+    dailyGoalTarget: 2, dailyGoalCurrent: 0, focusGoalMinutes: 60, focusTimeToday: 35,
+    favoriteTopics: ['Math', 'Physics']
   },
   achievements: MOCK_ACHIEVEMENTS,
   fetchDashboardStats: async () => {
@@ -772,8 +1015,9 @@ export const useStore = create<AppState>((set, get) => ({
           ...stats,
           dailyGoalTarget: 2,
           dailyGoalCurrent: stats.dailyGoalCurrent || 0,
-          focusGoalMinutes: state.dashboardStats.focusGoalMinutes, // Preserve local state if api doesn't return
-          focusTimeToday: state.dashboardStats.focusTimeToday
+          focusGoalMinutes: state.dashboardStats.focusGoalMinutes,
+          focusTimeToday: state.dashboardStats.focusTimeToday,
+          favoriteTopics: ['Mathematics', 'Science'] // Mocked for demo if not in API
         }
       }));
     } catch (err) { console.error("Failed to fetch dashboard stats", err); }
@@ -859,6 +1103,8 @@ export const useStore = create<AppState>((set, get) => ({
   })),
 
   completeLesson: (videoId) => set((state) => {
+    state.adaptDifficulty('pass');
+
     let updatedStarted = state.startedCourses.map(c => {
       if (c.id === videoId) return { ...c, completedModules: Math.min(c.completedModules + 1, c.totalModules), progress: 100 };
       return c;
@@ -870,7 +1116,6 @@ export const useStore = create<AppState>((set, get) => ({
 
     state.showNotification("Lesson marked as complete! +1 to Daily Goal", "success");
 
-    // Update Daily Goal
     const newDaily = state.dashboardStats.dailyGoalCurrent + 1;
     if (newDaily === state.dashboardStats.dailyGoalTarget) {
       setTimeout(() => state.showNotification("🎉 Daily Goal Reached!", "success"), 1000);
@@ -878,7 +1123,6 @@ export const useStore = create<AppState>((set, get) => ({
 
     state.triggerConfetti();
 
-    // Check Pop Quiz Condition
     const newVideoCount = state.videosSinceLastQuiz + 1;
     const triggerQuiz = newVideoCount >= 3;
 
@@ -891,15 +1135,18 @@ export const useStore = create<AppState>((set, get) => ({
         dailyGoalCurrent: newDaily
       },
       videosSinceLastQuiz: triggerQuiz ? 3 : newVideoCount,
-      isPopQuizOpen: triggerQuiz
+      isPopQuizOpen: triggerQuiz,
+      lastCompletionEvent: Date.now() // Trigger praise event
     };
   }),
 
   rateLesson: (videoId, rating) => {
+    if (rating <= 2) get().adaptDifficulty('struggle');
+    else if (rating === 5) get().adaptDifficulty('pass');
+
     get().showNotification(`Rated ${rating} stars. Thanks for the feedback!`, 'success');
   },
 
-  // Quiz Logic
   questions: [],
   fetchQuestions: async () => {
     set({ isLoading: true, error: null });
@@ -927,7 +1174,6 @@ export const useStore = create<AppState>((set, get) => ({
     let totalScoreRaw = 0;
     let adhdRaw = 0, asdRaw = 0, dyslexiaRaw = 0, dyspraxiaRaw = 0, dyscalculiaRaw = 0;
 
-    // Simple mock calculation logic as previously defined
     Object.entries(answers).forEach(([qIdStr, optionIdx]) => {
       const qId = parseInt(qIdStr);
       const question = questions.find(q => q.id === qId);

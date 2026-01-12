@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { TopHeader } from './TopHeader';
 import { LogoutModal } from './LogoutModal';
 import { ChatWidget } from './ChatWidget';
+import { FairnessWidget } from './FairnessWidget';
 import { useStore } from '../store';
 
 interface DashboardLayoutProps {
@@ -25,6 +26,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, hide
         {!hideHeader && <TopHeader />}
         {children}
         <ChatWidget />
+        <FairnessWidget className="lg:hidden" variant="floating" />
       </div>
     </div>
   );
