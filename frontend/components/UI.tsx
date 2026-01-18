@@ -11,7 +11,6 @@ import { speak } from '../utils/speech';
 import { useStore } from '../store';
 
 // --- Accessible Button ---
-// Extend ComponentProps and explicitly add properties that might be missing from type inference
 interface MyButtonProps extends React.ComponentProps<typeof AriaButton> {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost';
   fullWidth?: boolean;
@@ -23,6 +22,7 @@ interface MyButtonProps extends React.ComponentProps<typeof AriaButton> {
   isDisabled?: boolean;
   style?: React.CSSProperties;
   title?: string;
+  "aria-label"?: string;
 }
 
 export const Button: React.FC<MyButtonProps> = ({
@@ -35,6 +35,7 @@ export const Button: React.FC<MyButtonProps> = ({
   type = 'button',
   isDisabled,
   style,
+  "aria-label": ariaLabel,
   ...props
 }) => {
   const { isTTSEnabled } = useStore();
@@ -58,6 +59,7 @@ export const Button: React.FC<MyButtonProps> = ({
       isDisabled={isDisabled}
       className={`${baseStyles} ${variants[variant]} ${widthClass} ${className || ''}`}
       style={style}
+      aria-label={ariaLabel}
       onHoverStart={(e) => {
         if (typeof children === 'string') speak(children, isTTSEnabled);
         if (onHoverStart) onHoverStart(e);
@@ -79,13 +81,17 @@ interface MyInputProps extends React.ComponentProps<typeof TextField> {
   onChange?: (value: string) => void;
   isRequired?: boolean;
   autoComplete?: string;
+  "aria-label"?: string;
 }
 
-export const InputField: React.FC<MyInputProps> = ({ label, icon, rightIcon, placeholder, type = "text", ...props }) => {
+export const InputField: React.FC<MyInputProps> = ({ label, icon, rightIcon, placeholder, type = "text", "aria-label": ariaLabel, ...props }) => {
   const { isTTSEnabled } = useStore();
 
+  // If no visible label is provided, use aria-label or placeholder as fallback for accessibility
+  const effectiveAriaLabel = ariaLabel || (!label ? placeholder : undefined);
+
   return (
-    <TextField {...props} className="w-full flex flex-col gap-1 mb-4">
+    <TextField {...props} aria-label={effectiveAriaLabel} className="w-full flex flex-col gap-1 mb-4">
       {label && <Label className="text-sm font-medium text-gray-700 ml-1">{label}</Label>}
       <div className="relative group">
         {icon && (
@@ -97,6 +103,7 @@ export const InputField: React.FC<MyInputProps> = ({ label, icon, rightIcon, pla
           className={`w-full bg-white border-2 border-gray-200 rounded-full py-3 ${icon ? 'pl-12' : 'pl-4'} ${rightIcon ? 'pr-12' : 'pr-4'} text-gray-800 placeholder-gray-400 focus:border-[#007bff] focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all`}
           placeholder={placeholder}
           type={type}
+          aria-label={effectiveAriaLabel}
           onFocus={() => {
             if (placeholder) speak(placeholder, isTTSEnabled);
           }}

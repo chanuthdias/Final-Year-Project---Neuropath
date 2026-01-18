@@ -29,6 +29,14 @@ export const cleanGeminiResponse = (text: string): string => {
 export const renderMarkdown = (text: string) => {
   const cleaned = cleanGeminiResponse(text);
   const rawHtml = marked.parse(cleaned) as string;
-  const cleanHtml = DOMPurify.sanitize(rawHtml);
+
+  // Strict Sanitization to prevent XSS
+  const cleanHtml = DOMPurify.sanitize(rawHtml, {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'button'],
+    FORBID_ATTR: ['onmouseover', 'onclick', 'onerror', 'onload', 'onfocus', 'onblur', 'javascript:'],
+    ADD_ATTR: ['target', 'rel'], // Allow target="_blank" for links
+  });
+
   return { __html: cleanHtml };
 };

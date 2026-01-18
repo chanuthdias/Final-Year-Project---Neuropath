@@ -12,13 +12,14 @@ import {
   Info,
   Users,
   FileText,
-  Heart,
-  BookOpenText
+  Heart
 } from 'lucide-react';
 import { useStore } from '../store';
 
 export const Sidebar: React.FC = () => {
-  const { currentScreen, setScreen, openLogoutModal, theme } = useStore();
+  const { currentScreen, setScreen, openLogoutModal, theme, user } = useStore();
+
+  const isStudent = user?.role === 'student' || !user?.role; // Default to student if undefined
 
   const SidebarItem = ({ icon: Icon, label, screen, onClick, isDestructive }: any) => {
     const active = currentScreen === screen;
@@ -61,7 +62,7 @@ export const Sidebar: React.FC = () => {
         borderColor: theme.progressTrack
       }}
     >
-      <div className="flex items-center gap-2 mb-10 px-2 cursor-pointer" onClick={() => setScreen('dashboard')}>
+      <div className="flex items-center gap-2 mb-10 px-2 cursor-pointer" onClick={() => setScreen(isStudent ? 'dashboard' : 'summary')}>
         <div
           className="w-10 h-10 rounded-xl flex items-center justify-center shadow-md transition-colors"
           style={{ backgroundColor: theme.highlight }}
@@ -75,29 +76,46 @@ export const Sidebar: React.FC = () => {
       </div>
 
       <div className="flex flex-col gap-6 flex-1 overflow-y-auto">
-        <div>
-          <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Overview</div>
-          <div className="flex flex-col gap-1">
-            <SidebarItem icon={LayoutDashboard} label="Dashboard" screen="dashboard" />
-            <SidebarItem icon={Target} label="Learning Path" screen="learning-path" />
-            <SidebarItem icon={TrendingUp} label="Progress" screen="progress" />
-            <SidebarItem icon={BookOpen} label="Insights" screen="insights" />
-          </div>
-        </div>
 
-        <div>
-          <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Library</div>
-          <div className="flex flex-col gap-1">
-            <SidebarItem icon={Book} label="My Lessons" screen="my-lessons" />
-          </div>
-        </div>
+        {/* VIEW FOR STUDENTS */}
+        {isStudent && (
+          <>
+            <div>
+              <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Overview</div>
+              <div className="flex flex-col gap-1">
+                <SidebarItem icon={LayoutDashboard} label="Dashboard" screen="dashboard" />
+                <SidebarItem icon={Target} label="Learning Path" screen="learning-path" />
+                <SidebarItem icon={TrendingUp} label="Progress" screen="progress" />
+                <SidebarItem icon={BookOpen} label="Insights" screen="insights" />
+              </div>
+            </div>
 
-        <div>
-          <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Personal</div>
-          <div className="flex flex-col gap-1">
-            <SidebarItem icon={BookOpenText} label="Saved to Library" screen="saved-lessons" />
+            <div>
+              <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Library</div>
+              <div className="flex flex-col gap-1">
+                <SidebarItem icon={Book} label="My Lessons" screen="my-lessons" />
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Personal</div>
+              <div className="flex flex-col gap-1">
+                <SidebarItem icon={Heart} label="Saved to Library" screen="saved-lessons" />
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* VIEW FOR PARENTS / TEACHERS (Read Only) */}
+        {!isStudent && (
+          <div>
+            <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Observer View</div>
+            <div className="flex flex-col gap-1">
+              <SidebarItem icon={FileText} label="Summary Report" screen="summary" />
+              <SidebarItem icon={TrendingUp} label="Progress View" screen="progress" />
+            </div>
           </div>
-        </div>
+        )}
 
         <div>
           <div className="text-xs font-bold mb-4 px-4 uppercase tracking-wider" style={{ color: theme.secondaryText, opacity: 0.7 }}>Community</div>

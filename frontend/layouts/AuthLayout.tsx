@@ -1,10 +1,9 @@
+
 import React from 'react';
 import { useStore } from '../store';
 import { Button } from '../components/UI';
 import { Brain, Volume2, VolumeX } from 'lucide-react';
 import { speak } from '../utils/speech';
-import VolumeUpIcon from '@mui/icons-material/VolumeUp';
-import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -31,9 +30,9 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           aria-label={isTTSEnabled ? 'Disable Text to Speech' : 'Enable Text to Speech'}
         >
           {isTTSEnabled ? (
-            <VolumeUpIcon fontSize="medium" />
+            <Volume2 className="w-6 h-6 text-[#007bff]" />
           ) : (
-            <VolumeOffIcon fontSize="medium" />
+            <VolumeX className="w-6 h-6 text-gray-400" />
           )}
         </Button>
       </div>
