@@ -150,7 +150,7 @@ export const Dashboard: React.FC = () => {
 
         {/* Completed Tasks */}
         <div
-          className="border border-white/50 rounded-2xl p-6 shadow-sm flex flex-col justify-between hover:shadow-md transition-all"
+          className="border border-white/50 rounded-2xl p-6 shadow-sm flex flex-col justify-between relative overflow-hidden hover:shadow-md transition-all"
           style={{ backgroundColor: theme.cardBg }}
         >
           <div>
@@ -162,6 +162,9 @@ export const Dashboard: React.FC = () => {
             <CheckCircle className="w-6 h-6" style={{ color: theme.progressBar }} />
           </div>
         </div>
+
+       
+        
       </div>
 
       {/* Badges Section */}

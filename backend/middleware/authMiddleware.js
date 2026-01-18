@@ -1,10 +1,16 @@
 
 const jwt = require('jsonwebtoken');
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_prod';
+
+const JWT_SECRET = process.env.JWT_SECRET;
+
+if (!JWT_SECRET) {
+    console.error("FATAL: JWT_SECRET is not defined in environment variables.");
+    process.exit(1);
+}
 
 const verifyToken = (req, res, next) => {
     let token = null;
-    
+
     // check httpOnly cookie
     if (req.headers.cookie) {
         const cookies = req.headers.cookie.split(';').reduce((acc, cookie) => {

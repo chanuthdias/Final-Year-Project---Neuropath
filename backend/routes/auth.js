@@ -7,7 +7,7 @@ const { encrypt, decrypt, hash } = require('../utils/crypto');
 const { verifyToken } = require('../middleware/authMiddleware');
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_prod';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 // Helper: Strict Input Validation
 const validateInput = (data, type) => {

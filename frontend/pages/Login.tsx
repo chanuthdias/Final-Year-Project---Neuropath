@@ -2,10 +2,10 @@
 import React, { useState, useEffect } from 'react';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { Button } from '../components/UI';
-import { AlertCircle, Smile, Meh, Frown, Angry } from 'lucide-react';
+import { AlertCircle, Smile, Meh, Frown, Angry, ArrowRight } from 'lucide-react';
 import { useStore } from '../store';
 
-const GOOGLE_CLIENT_ID = '406091065154-40gnr3819vnaht76ugc35sv38c1e9mct.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = (import.meta as any).env.VITE_GOOGLE_CLIENT_ID;
 
 declare global {
   interface Window {
@@ -14,17 +14,17 @@ declare global {
 }
 
 export const Login: React.FC = () => {
-  const { setScreen, loginWithGoogle, error, setMood } = useStore();
+  const { setScreen, loginWithGoogle, loginAnonymously, error, setMood } = useStore();
   const [moodSelection, setMoodSelection] = useState<string | null>(null);
 
   useEffect(() => {
-    if (window.google) {
-      // Init logic if needed
+    if (!GOOGLE_CLIENT_ID) {
+      console.warn("Missing Google Client ID in environment variables. Google Sign-In may not work.");
     }
   }, []);
 
   const handleGoogleLogin = () => {
-    if (window.google) {
+    if (window.google && GOOGLE_CLIENT_ID) {
       const client = window.google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_CLIENT_ID,
         scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube.readonly',
@@ -37,8 +37,13 @@ export const Login: React.FC = () => {
       });
       client.requestAccessToken();
     } else {
-      alert("Google Sign-In script not loaded yet. Please refresh.");
+      alert("Google Sign-In is not configured correctly or script not loaded.");
     }
+  };
+
+  const handleDemoLogin = () => {
+    if (moodSelection) setMood(moodSelection);
+    loginAnonymously();
   };
 
   // Step 1: Mood Check-in
@@ -72,7 +77,7 @@ export const Login: React.FC = () => {
     );
   }
 
-  // Step 2: Google Login ONLY
+  // Step 2: Login Options
   return (
     <AuthLayout title="Welcome Back" subtitle="Sign in secure & passwordless">
       <div className="flex flex-col gap-6 animate-in slide-in-from-right fade-in duration-300">
@@ -97,8 +102,22 @@ export const Login: React.FC = () => {
           Sign in with Google
         </Button>
 
-        <div className="text-center text-xs text-gray-400 mt-4">
-          Protected by Google OAuth 2.0. No local passwords stored.
+        <div className="flex items-center justify-center">
+          <span className="text-gray-400 text-sm">OR</span>
+        </div>
+
+        <Button
+          variant="secondary"
+          fullWidth
+          className="flex items-center gap-3 font-medium py-3 text-base border-2 border-dashed border-gray-300"
+          onPress={handleDemoLogin}
+        >
+          <ArrowRight className="w-5 h-5 text-gray-500" />
+          Continue as Demo Student
+        </Button>
+
+        <div className="text-center text-xs text-gray-400 mt-2">
+          Use "Continue as Demo Student" if Google Auth fails.
         </div>
 
         <div className="relative my-4">

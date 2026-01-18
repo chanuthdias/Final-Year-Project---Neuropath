@@ -2,8 +2,14 @@
 const crypto = require('crypto');
 
 const ALGORITHM = 'aes-256-cbc';
+
+if (!process.env.JWT_SECRET) {
+    console.error("FATAL: JWT_SECRET is missing. Encryption cannot proceed.");
+    process.exit(1);
+}
+
 // Use JWT_SECRET to derive a 32-byte key for AES-256
-const SECRET_KEY = crypto.createHash('sha256').update(process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_prod').digest(); 
+const SECRET_KEY = crypto.createHash('sha256').update(process.env.JWT_SECRET).digest();
 const IV_LENGTH = 16;
 
 exports.encrypt = (text) => {

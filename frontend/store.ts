@@ -1,3 +1,4 @@
+
 import { create } from 'zustand';
 import { api } from './utils/api';
 
@@ -245,6 +246,7 @@ interface AppState {
   requestMagicLink: (email: string, name?: string, role?: string) => Promise<string | undefined>;
   verifyMagicLink: (token: string) => Promise<void>;
   loginWithGoogle: (accessToken: string) => Promise<void>;
+  loginAnonymously: (role?: string) => Promise<void>;
   logout: () => void;
 
   isLogoutModalOpen: boolean;
@@ -773,6 +775,29 @@ export const useStore = create<AppState>((set, get) => ({
       set({ error: "Google Login failed", isLoading: false });
       get().showNotification("Google Login failed", 'error');
     }
+  },
+
+  loginAnonymously: async (role = 'student') => {
+    set({ isLoading: true, error: null });
+    // Simulate API delay
+    await new Promise(resolve => setTimeout(resolve, 800));
+
+    const demoUser = {
+      name: "Demo Student",
+      email: "demo@neuropath.edu",
+      role: role as any,
+      neuroType: 'General'
+    };
+
+    set({
+      user: demoUser,
+      currentScreen: 'dashboard',
+      isLoading: false,
+      theme: THEMES.General
+    });
+
+    get().showNotification(`Welcome back, ${demoUser.name}!`, 'success');
+    get().fetchDashboardStats();
   },
 
   logout: async () => {

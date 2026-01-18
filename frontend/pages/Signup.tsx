@@ -2,16 +2,16 @@
 import React from 'react';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { Button } from '../components/UI';
-import { AlertCircle, GraduationCap, Users, School } from 'lucide-react';
+import { AlertCircle, GraduationCap, Users, School, ArrowRight } from 'lucide-react';
 import { useStore } from '../store';
 import { useForm } from 'react-hook-form';
 
-const GOOGLE_CLIENT_ID = '406091065154-40gnr3819vnaht76ugc35sv38c1e9mct.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = (import.meta as any).env.VITE_GOOGLE_CLIENT_ID;
 
 type Role = 'student' | 'parent' | 'teacher';
 
 export const Signup: React.FC = () => {
-  const { setScreen, loginWithGoogle, error } = useStore();
+  const { setScreen, loginWithGoogle, loginAnonymously, error } = useStore();
 
   // Minimal form just for Role selection state
   const { watch, setValue } = useForm<{ role: Role }>({
@@ -21,20 +21,24 @@ export const Signup: React.FC = () => {
   const role = watch('role');
 
   const handleGoogleSignup = () => {
-    if (window.google) {
+    if (window.google && GOOGLE_CLIENT_ID) {
       const client = window.google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_CLIENT_ID,
         scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube.readonly',
         callback: (tokenResponse: any) => {
           if (tokenResponse && tokenResponse.access_token) {
-            // Note: In a real implementation, we'd pass 'role' to the backend during the auth exchange
-            // For now, we assume the backend handles it or we'd modify the loginWithGoogle store action to accept role
             loginWithGoogle(tokenResponse.access_token);
           }
         },
       });
       client.requestAccessToken();
+    } else {
+      console.error("Google Client ID missing or script not loaded.");
     }
+  };
+
+  const handleDemoSignup = () => {
+    loginAnonymously(role);
   };
 
   return (
@@ -88,8 +92,17 @@ export const Signup: React.FC = () => {
           Sign up with Google
         </Button>
 
+        <Button
+          variant="secondary"
+          fullWidth
+          className="flex items-center gap-3 font-medium py-3 text-base border-2 border-dashed border-gray-300"
+          onPress={handleDemoSignup}
+        >
+          <ArrowRight className="w-5 h-5 text-gray-500" />
+          Quick Demo Access
+        </Button>
+
         <div className="text-center text-xs text-gray-400 mt-2">
-          By signing up, you agree to our Terms. <br />
           Google OAuth 2.0 ensures your password is never stored by us.
         </div>
 
