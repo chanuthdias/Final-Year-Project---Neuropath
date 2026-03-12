@@ -6,8 +6,11 @@ import { Brain, Volume2, VolumeX, ArrowRight, ArrowLeft, RefreshCcw, AlertCircle
 import { speak } from '../utils/speech';
 // import { MicroBreak } from '../components/MicroBreak';
 
+const API_URL = 'http://localhost:5000/api';
+
 export const Quiz: React.FC = () => {
   const {
+    user,
     questions,
     fetchQuestions,
     isLoading,
@@ -19,10 +22,24 @@ export const Quiz: React.FC = () => {
     prevQuestion,
     setScreen,
     isTTSEnabled,
-    toggleTTS
+    toggleTTS,
+    initializePreferences
   } = useStore();
 
   const [showBreak, setShowBreak] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // 1. Check if user is already "Registered/Onboarded"
+  useEffect(() => {
+    // If user has a specific neuroType (not General default) or has pathVector defined
+    // decrypting neuroType happens in store, so if it's set to something specific, skip quiz.
+    if (user && user.neuroType && user.neuroType !== 'General') {
+      // Double check pathVector just in case 'General' was the result of a quiz
+      if (user.pathVector) {
+        setScreen('dashboard');
+      }
+    }
+  }, [user, setScreen]);
 
   // Fetch questions on mount
   useEffect(() => {
@@ -33,8 +50,6 @@ export const Quiz: React.FC = () => {
   const totalQuestions = questions.length;
   const progressPct = totalQuestions > 0 ? Math.round(((currentQuestionIndex) / totalQuestions) * 100) : 0;
 
-  // Check if current question has an answer
-  // answers maps ID -> OptionIndex. 0 is a valid index, so strict undefined check is needed.
   const isAnswered = question ? answers[question.id] !== undefined : false;
 
   // Trigger TTS on question change
@@ -46,6 +61,52 @@ export const Quiz: React.FC = () => {
       return () => clearTimeout(timer);
     }
   }, [currentQuestionIndex, isTTSEnabled, showBreak, question]);
+
+  // Handle Submission
+  const handleSubmit = async () => {
+    // 1. Validate all questions answered
+    // We convert the answers object (id -> index) to an ordered array based on questions list
+    const answerArray = questions.map(q => answers[q.id]);
+
+    if (answerArray.includes(undefined)) {
+      const missingIdx = answerArray.indexOf(undefined);
+      alert(`Please answer Question ${missingIdx + 1} before finishing.`);
+      // Optionally navigate to that question: useStore would need a jumpTo function or we cycle manually
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      // 2. Submit to Backend
+      const response = await fetch(`${API_URL}/quiz/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          // Include Auth Token from cookie (handled by browser credentials: include) or header if stored
+        },
+        credentials: 'include', // Important for cookies
+        body: JSON.stringify({ answers: answerArray })
+      });
+
+      if (!response.ok) throw new Error("Server error during submission");
+
+      const data = await response.json();
+      console.log("Generated PathVector:", data.pathVector);
+
+      // 3. Update Local State (re-fetch profile/session to sync store)
+      await initializePreferences();
+
+      // 4. Redirect
+      setScreen('results'); // Or directly to dashboard if preferred, but results page shows the scores nicely
+
+    } catch (err) {
+      console.error("Error:", err);
+      alert("Failed to generate path – please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   // Handle Next Logic (including breaks)
   const handleNext = () => {
@@ -60,7 +121,8 @@ export const Quiz: React.FC = () => {
     if (currentQuestionIndex < totalQuestions - 1) {
       nextQuestion();
     } else {
-      setScreen('results');
+      // Last question - Submit
+      handleSubmit();
     }
   };
 
@@ -90,12 +152,14 @@ export const Quiz: React.FC = () => {
   }
 
   // Loading State
-  if (isLoading || !question) {
+  if (isLoading || !question || isSubmitting) {
     return (
       <div className="min-h-screen bg-gray-200 flex flex-col items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <RefreshCcw className="w-10 h-10 text-[#007bff] animate-spin" />
-          <p className="text-gray-500 font-medium">Loading Assessment...</p>
+          <p className="text-gray-500 font-medium">
+            {isSubmitting ? "Generating your personalized learning path..." : "Loading Assessment..."}
+          </p>
         </div>
       </div>
     );
@@ -162,7 +226,7 @@ export const Quiz: React.FC = () => {
           disabled={!isAnswered}
           className={`flex items-center gap-2 transition-colors ${!isAnswered ? 'opacity-30 cursor-not-allowed' : 'hover:text-[#007bff]'}`}
         >
-          Next <ArrowRight size={20} />
+          {currentQuestionIndex === totalQuestions - 1 ? 'Finish & Generate' : 'Next'} <ArrowRight size={20} />
         </button>
       </div>
 
@@ -173,7 +237,7 @@ export const Quiz: React.FC = () => {
           className="text-2xl md:text-3xl font-extrabold text-gray-900 mb-10 leading-tight"
           onMouseEnter={() => speak(question.text, isTTSEnabled)}
         >
-          Q {question.id}. {question.text}
+          Q {currentQuestionIndex + 1}. {question.text}
         </h2>
 
         <div className="flex flex-col gap-4">

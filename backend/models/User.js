@@ -11,10 +11,28 @@ const UserSchema = new mongoose.Schema({
         required: true,
         unique: true
     },
+    password: {
+        type: String, // Store hashed password
+        select: false // Do not return by default
+    },
     role: {
         type: String,
         enum: ['student', 'parent', 'teacher', 'admin'],
         default: 'student'
+    },
+    // Security Fields
+    passwordResetRequired: {
+        type: Boolean,
+        default: false
+    },
+    sessionsRevokedAt: {
+        type: Date,
+        default: null
+    },
+    // Key Rotation Field
+    tokenVersion: {
+        type: Number,
+        default: 0
     },
     // Encrypted Fields
     neuroType: {

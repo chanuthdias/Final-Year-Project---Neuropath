@@ -2,12 +2,10 @@
 import { create } from 'zustand';
 import { api } from './utils/api';
 
-// ... (Existing types remain unchanged)
-type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'saved-lessons' | 'settings' | 'about' | 'community' | 'summary';
+type Screen = 'login' | 'signup' | 'welcome' | 'quiz' | 'results' | 'dashboard' | 'learning-path' | 'progress' | 'insights' | 'my-lessons' | 'saved-lessons' | 'settings' | 'about' | 'community' | 'summary' | 'reset-password';
 
 export type Category = 'ADHD' | 'ASD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General';
 
-// ... (Keep existing interfaces...)
 interface Question {
   id: number;
   text: string;
@@ -237,7 +235,14 @@ interface AppState {
   reportUnfairness: (feedback: string) => Promise<{ suggestion: PathVector, reason: string }>;
   applyFairnessTweak: (vector: PathVector, reason: string) => void;
 
-  user: { name: string; email: string; neuroType?: string; role?: 'student' | 'parent' | 'teacher' | 'admin' } | null;
+  user: {
+    name: string;
+    email: string;
+    neuroType?: string;
+    role?: 'student' | 'parent' | 'teacher' | 'admin';
+    pathVector?: any;
+    passwordResetRequired?: boolean;
+  } | null;
   googleAccessToken: string | null;
   isLoading: boolean;
   error: string | null;
@@ -248,6 +253,8 @@ interface AppState {
   loginWithGoogle: (accessToken: string) => Promise<void>;
   loginAnonymously: (role?: string) => Promise<void>;
   logout: () => void;
+  simulateCompromise: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
 
   isLogoutModalOpen: boolean;
   openLogoutModal: () => void;
@@ -355,7 +362,10 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const authData = await api.checkSession();
       if (authData && authData.user) {
-        set({ user: authData.user, currentScreen: 'dashboard' });
+        // Redirect to welcome if user is not fully onboarded (missing pathVector)
+        const targetScreen = authData.user.pathVector ? 'dashboard' : 'welcome';
+        set({ user: authData.user, currentScreen: targetScreen });
+
         if (authData.user.neuroType && THEMES[authData.user.neuroType]) {
           set({ theme: THEMES[authData.user.neuroType] });
         }
@@ -363,7 +373,13 @@ export const useStore = create<AppState>((set, get) => ({
           set({ pathVector: authData.user.pathVector });
         }
       }
-    } catch (e) { console.log("No valid session"); }
+    } catch (e: any) {
+      if (e.message === 'PASSWORD_RESET_REQUIRED') {
+        set({ currentScreen: 'reset-password' });
+        return;
+      }
+      console.log("No valid session");
+    }
 
     const savedMode = localStorage.getItem('neuroPath_mode');
     if (savedMode && THEMES[savedMode]) {
@@ -388,17 +404,14 @@ export const useStore = create<AppState>((set, get) => ({
         set({ pathVector: JSON.parse(savedVector) });
       } catch (e) { }
     }
-    // ... other restores
   },
 
-  // ... (setMode same as before)
   setMode: (modeName) => {
     const theme = THEMES[modeName] || THEMES.General;
     set({ theme });
     localStorage.setItem('neuroPath_mode', modeName);
     const currentSettings = get().accessibilitySettings;
     const newSettings = { ...currentSettings, profile: modeName as any };
-    // ... settings logic ...
     set({ accessibilitySettings: newSettings });
     localStorage.setItem('neuroPath_settings', JSON.stringify(newSettings));
     get().showNotification(`${theme.name} Mode activated`, 'success');
@@ -689,7 +702,7 @@ export const useStore = create<AppState>((set, get) => ({
     }));
     localStorage.setItem('neuroPath_fairnessHistory', JSON.stringify(get().fairnessHistory));
     localStorage.setItem('neuroPath_vector', JSON.stringify(vector));
-    if (get().user) api.updatePathVector(vector); // Sync to secure storage
+    if (get().user) api.updatePathVector(vector);
     get().showNotification("Fairness tweak applied & audited.", "success");
   },
 
@@ -714,6 +727,12 @@ export const useStore = create<AppState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await api.verifyMagicLink(token);
+      // Check if password reset required
+      if (data.user.passwordResetRequired) {
+        set({ currentScreen: 'reset-password', isLoading: false });
+        return;
+      }
+
       let storedTheme = THEMES.ADHD;
       if (data.user.neuroType && THEMES[data.user.neuroType]) {
         storedTheme = THEMES[data.user.neuroType];
@@ -721,9 +740,13 @@ export const useStore = create<AppState>((set, get) => ({
         storedTheme = THEMES.General;
       }
       localStorage.setItem('neuroPath_mode', data.user.neuroType || 'General');
+
+      // Determine destination: If pathVector missing (new account), go to welcome/quiz.
+      const targetScreen = data.user.pathVector ? 'dashboard' : 'welcome';
+
       set({
         user: data.user,
-        currentScreen: 'dashboard',
+        currentScreen: targetScreen,
         isLoading: false,
         theme: storedTheme
       });
@@ -750,6 +773,12 @@ export const useStore = create<AppState>((set, get) => ({
 
       const data = await api.googleAuth(googleUser.email, googleUser.name, googleUser.sub);
 
+      // Check for reset requirement
+      if (data.user.passwordResetRequired) {
+        set({ currentScreen: 'reset-password', isLoading: false });
+        return;
+      }
+
       let storedTheme = THEMES.ADHD;
       if (data.user.neuroType && THEMES[data.user.neuroType]) {
         storedTheme = THEMES[data.user.neuroType];
@@ -757,9 +786,12 @@ export const useStore = create<AppState>((set, get) => ({
         storedTheme = THEMES.General;
       }
 
+      // Determine destination: If pathVector missing (new account), go to welcome/quiz.
+      const targetScreen = data.user.pathVector ? 'dashboard' : 'welcome';
+
       set({
         user: data.user,
-        currentScreen: 'dashboard',
+        currentScreen: targetScreen,
         isLoading: false,
         theme: storedTheme,
         googleAccessToken: accessToken
@@ -779,14 +811,14 @@ export const useStore = create<AppState>((set, get) => ({
 
   loginAnonymously: async (role = 'student') => {
     set({ isLoading: true, error: null });
-    // Simulate API delay
     await new Promise(resolve => setTimeout(resolve, 800));
 
     const demoUser = {
       name: "Demo Student",
       email: "demo@neuropath.edu",
       role: role as any,
-      neuroType: 'General'
+      neuroType: 'General',
+      pathVector: DEFAULT_PATH_VECTOR // Simulate completed onboarding for demo
     };
 
     set({
@@ -821,7 +853,23 @@ export const useStore = create<AppState>((set, get) => ({
     localStorage.removeItem('neuroPath_tourCompleted');
   },
 
-  // ... (Rest of the store methods remain exactly as they were)
+  simulateCompromise: async () => {
+    await api.simulateCompromise();
+    set({ currentScreen: 'reset-password' });
+    get().showNotification("Account Compromised! Password reset forced.", "error");
+  },
+
+  deleteAccount: async () => {
+    try {
+      await api.deleteAccount();
+      get().logout(); // Logout on frontend to clear state
+      get().showNotification("Account successfully deleted.", "success");
+    } catch (e) {
+      get().showNotification("Failed to delete account.", "error");
+    }
+  },
+
+  // ... (Rest of store methods)
   isLogoutModalOpen: false,
   openLogoutModal: () => set({ isLogoutModalOpen: true }),
   closeLogoutModal: () => set({ isLogoutModalOpen: false }),

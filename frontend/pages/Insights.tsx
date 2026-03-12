@@ -1,10 +1,11 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Image, FileText, Mic, ArrowUp, Edit, Trash2, Upload, HelpCircle, Plus, Bell, User as UserIcon, Maximize2, Minimize2, RefreshCcw, Eraser, MessageSquare, MicOff } from 'lucide-react';
+import { Search, Mic, ArrowUp, Edit, Trash2, Plus, Maximize2, Minimize2, RefreshCcw, Eraser, MessageSquare, MicOff, Activity, Headphones, X } from 'lucide-react';
 import { useStore } from '../store';
 import { Sidebar } from '../components/Sidebar';
 import { speak } from '../utils/speech';
 import { MessageBubble, ChatAction } from '../components/MessageBubble';
+import { GoogleGenAI, LiveServerMessage, Modality } from "@google/genai";
 
 interface Message {
   id: string;
@@ -21,7 +22,17 @@ export const Insights: React.FC = () => {
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
-  const recognitionRef = useRef<any>(null);
+
+  // Live API State
+  const [isLiveActive, setIsLiveActive] = useState(false);
+  const [isLiveConnected, setIsLiveConnected] = useState(false);
+  const [liveVolume, setLiveVolume] = useState(0); // For visualizer
+  const liveSessionRef = useRef<any>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const inputSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const nextStartTimeRef = useRef<number>(0);
+  const audioQueueRef = useRef<AudioBufferSourceNode[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -35,7 +46,161 @@ export const Insights: React.FC = () => {
     setInputValue('');
   };
 
-  // --- Dictation Logic ---
+  // --- Live API Handlers ---
+
+  const stopLiveSession = () => {
+    if (liveSessionRef.current) {
+      // Close session if method available or just cleanup refs
+      // liveSessionRef.current.close(); 
+    }
+
+    // Stop Audio Context & Processor
+    if (processorRef.current) {
+      processorRef.current.disconnect();
+      processorRef.current = null;
+    }
+    if (inputSourceRef.current) {
+      inputSourceRef.current.disconnect();
+      inputSourceRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close();
+      audioContextRef.current = null;
+    }
+
+    // Stop queued audio
+    audioQueueRef.current.forEach(source => source.stop());
+    audioQueueRef.current = [];
+
+    setIsLiveActive(false);
+    setIsLiveConnected(false);
+    setLiveVolume(0);
+  };
+
+  const startLiveSession = async () => {
+    setIsLiveActive(true);
+
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioContextClass({ sampleRate: 16000 }); // Input sample rate
+      const outputCtx = new AudioContextClass({ sampleRate: 24000 }); // Output sample rate
+      audioContextRef.current = outputCtx;
+      nextStartTimeRef.current = 0;
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const source = ctx.createMediaStreamSource(stream);
+      inputSourceRef.current = (source as any);
+
+      // Worklet/ScriptProcessor setup
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      processorRef.current = processor;
+
+      const sessionPromise = ai.live.connect({
+        model: 'gemini-2.5-flash-native-audio-preview-12-2025',
+        config: {
+          responseModalities: [Modality.AUDIO],
+          speechConfig: {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Zephyr' } }
+          },
+          systemInstruction: `You are NeuroPath AI, an empathetic learning companion for a student with ${user?.neuroType || 'general'} needs. Current mood: ${mood || 'neutral'}. Be concise, encouraging, and clear.`,
+        },
+        callbacks: {
+          onopen: () => {
+            console.log("Live Session Connected");
+            setIsLiveConnected(true);
+
+            // Start streaming input
+            processor.onaudioprocess = (e) => {
+              const inputData = e.inputBuffer.getChannelData(0);
+              // Calculate volume for visualizer
+              let sum = 0;
+              for (let i = 0; i < inputData.length; i++) sum += inputData[i] * inputData[i];
+              setLiveVolume(Math.sqrt(sum / inputData.length) * 5); // Scale up
+
+              const pcmBlob = createBlob(inputData);
+              sessionPromise.then(session => session.sendRealtimeInput({ media: pcmBlob }));
+            };
+            source.connect(processor);
+            processor.connect(ctx.destination);
+          },
+          onmessage: async (msg: LiveServerMessage) => {
+            const audioData = msg.serverContent?.modelTurn?.parts?.[0]?.inlineData?.data;
+            if (audioData) {
+              await playAudioChunk(audioData, outputCtx);
+            }
+
+            const interrupted = msg.serverContent?.interrupted;
+            if (interrupted) {
+              audioQueueRef.current.forEach(s => s.stop());
+              audioQueueRef.current = [];
+              nextStartTimeRef.current = 0;
+            }
+          },
+          onclose: () => {
+            console.log("Live Session Closed");
+            stopLiveSession();
+          },
+          onerror: (err) => {
+            console.error("Live Session Error", err);
+            stopLiveSession();
+          }
+        }
+      });
+
+      liveSessionRef.current = sessionPromise;
+
+    } catch (e) {
+      console.error("Failed to start live session", e);
+      setIsLiveActive(false);
+      alert("Could not start Live Voice Mode. Please check microphone permissions.");
+    }
+  };
+
+  // Helpers for Audio Processing
+  function createBlob(data: Float32Array) {
+    const l = data.length;
+    const int16 = new Int16Array(l);
+    for (let i = 0; i < l; i++) {
+      int16[i] = data[i] * 32768;
+    }
+    return {
+      data: btoa(String.fromCharCode(...new Uint8Array(int16.buffer))),
+      mimeType: 'audio/pcm;rate=16000',
+    };
+  }
+
+  async function playAudioChunk(base64: string, ctx: AudioContext) {
+    const binaryString = atob(base64);
+    const len = binaryString.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+
+    const dataInt16 = new Int16Array(bytes.buffer);
+    const buffer = ctx.createBuffer(1, dataInt16.length, 24000);
+    const channelData = buffer.getChannelData(0);
+    for (let i = 0; i < channelData.length; i++) {
+      channelData[i] = dataInt16[i] / 32768.0;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+
+    const now = ctx.currentTime;
+    const startTime = Math.max(now, nextStartTimeRef.current);
+    source.start(startTime);
+    nextStartTimeRef.current = startTime + buffer.duration;
+
+    audioQueueRef.current.push(source);
+    source.onended = () => {
+      audioQueueRef.current = audioQueueRef.current.filter(s => s !== source);
+    };
+  }
+
+  // --- Dictation Logic (Fallback/Standard) ---
   const toggleDictation = () => {
     // @ts-ignore
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -45,11 +210,8 @@ export const Insights: React.FC = () => {
     }
 
     if (isDictating) {
-      // Stop dictation
-      if (recognitionRef.current) recognitionRef.current.stop();
       setIsDictating(false);
     } else {
-      // Start dictation
       setIsDictating(true);
       const recognition = new Recognition();
       recognition.continuous = true;
@@ -57,124 +219,76 @@ export const Insights: React.FC = () => {
       recognition.lang = 'en-US';
 
       recognition.onresult = (event: any) => {
-        let interimTranscript = '';
         let finalTranscript = '';
-
         for (let i = event.resultIndex; i < event.results.length; ++i) {
           if (event.results[i].isFinal) {
             finalTranscript += event.results[i][0].transcript;
-          } else {
-            interimTranscript += event.results[i][0].transcript;
           }
         }
-
         if (finalTranscript) {
           setInputValue(prev => prev + finalTranscript + ' ');
         }
       };
-
-      recognition.onerror = (e: any) => {
-        console.error("Dictation error", e);
-        setIsDictating(false);
-      };
-
-      recognition.onend = () => {
-        // Only auto-restart if we haven't explicitly stopped it in state
-        // But simpler to just stop on silence for now or let user toggle
-        if (isDictating) setIsDictating(false);
-      };
-
+      recognition.onerror = () => setIsDictating(false);
+      recognition.onend = () => { if (isDictating) setIsDictating(false); };
       recognition.start();
-      recognitionRef.current = recognition;
     }
   };
 
   const handleSendMessage = async (text: string = inputValue) => {
     if (!text.trim()) return;
-
-    if (isDictating) toggleDictation(); // Stop dictation on send
+    if (isDictating) toggleDictation();
 
     const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const userMsg: Message = { id: Date.now().toString(), role: 'user', text: text, timestamp };
 
-    // ADHD Mode: Automatically append instructions to keep it short
-    // Fix: use 'ADHD' instead of 'adhd' to match type definition
+    // ADHD Mode: Automatically append instructions
     const isADHD = theme.name === 'ADHD' || accessibilitySettings.profile === 'ADHD';
     let promptForBackend = text;
     if (isADHD) {
-      promptForBackend += " (Note: Please keep your answer concise, under 150 words, and structure it with short paragraphs or bullet points for easier reading.)";
+      promptForBackend += " (Keep it concise, under 150 words)";
     }
 
-    // Prepare history for backend
     const historyPayload = messages.map(msg => ({
       role: msg.role,
       parts: [{ text: msg.text }]
     }));
-
-    // Add current message to payload
-    historyPayload.push({
-      role: 'user',
-      parts: [{ text: promptForBackend }]
-    });
+    historyPayload.push({ role: 'user', parts: [{ text: promptForBackend }] });
 
     setMessages(prev => [...prev, userMsg]);
     setInputValue('');
     setIsLoading(true);
 
     try {
-      // Create a placeholder for the model response
       const modelMsgId = (Date.now() + 1).toString();
       setMessages(prev => [...prev, { id: modelMsgId, role: 'model', text: '', timestamp: '' }]);
 
-      // --- Feature: Mood-based Gemini Tone ---
-      const moodInstruction = mood
-        ? `User is feeling ${mood}. Adjust your tone accordingly (e.g., if tired, be encouraging and simple; if happy, be energetic).`
-        : '';
+      const systemContext = `Mood: ${mood || 'neutral'}. NeuroType: ${user?.neuroType || 'General'}`;
 
-      const systemContext = `
-        ${moodInstruction}
-        User NeuroType: ${user?.neuroType || 'General'}
-      `;
-
-      // Call Backend Proxy
       const response = await fetch('http://localhost:5000/api/chat', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: historyPayload, systemContext: systemContext }),
       });
 
-      if (!response.ok) throw new Error("Backend connection failed");
       if (!response.body) throw new Error("No response body");
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let fullText = '';
-      let done = false;
 
-      while (!done) {
-        const { value, done: doneReading } = await reader.read();
-        done = doneReading;
-
-        if (value) {
-          const chunkText = decoder.decode(value, { stream: true });
-          fullText += chunkText;
-
-          setMessages(prev => prev.map(msg =>
-            msg.id === modelMsgId ? { ...msg, text: fullText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } : msg
-          ));
-        }
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunkText = decoder.decode(value, { stream: true });
+        fullText += chunkText;
+        setMessages(prev => prev.map(msg => msg.id === modelMsgId ? { ...msg, text: fullText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } : msg));
       }
 
-      // Auto-speak the response if TTS is enabled globally
-      if (fullText && isTTSEnabled) {
-        speak(fullText, true);
-      }
+      if (fullText && isTTSEnabled) speak(fullText, true);
 
     } catch (error) {
-      console.error("Chat Error:", error);
-      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'model', text: "I'm having trouble connecting to the server right now. Please try again in a moment.", timestamp: new Date().toLocaleTimeString() }]);
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'model', text: "Connection error.", timestamp: new Date().toLocaleTimeString() }]);
     } finally {
       setIsLoading(false);
     }
@@ -183,18 +297,10 @@ export const Insights: React.FC = () => {
   const handleAction = (action: ChatAction, text: string) => {
     let prompt = "";
     switch (action) {
-      case 'simplify':
-        prompt = "Can you explain that again but simplify it like I'm 12 years old?";
-        break;
-      case 'shorter':
-        prompt = "Can you summarize that last answer into concise bullet points?";
-        break;
-      case 'examples':
-        prompt = "Can you give me 3 real-world examples related to that?";
-        break;
-      case 'quiz':
-        prompt = "Generate 3 multiple-choice questions based on the last answer to test my understanding.";
-        break;
+      case 'simplify': prompt = "Simplify that like I'm 12."; break;
+      case 'shorter': prompt = "Summarize that into bullet points."; break;
+      case 'examples': prompt = "Give 3 examples."; break;
+      case 'quiz': prompt = "Quiz me on this."; break;
     }
     if (prompt) handleSendMessage(prompt);
   };
@@ -206,44 +312,69 @@ export const Insights: React.FC = () => {
     }
   };
 
+  // --- Live Mode Interface ---
+  if (isLiveActive) {
+    return (
+      <div className="fixed inset-0 z-[200] bg-black/90 flex flex-col items-center justify-center text-white animate-in fade-in duration-500">
+        <div className="absolute top-6 right-6">
+          <button onClick={stopLiveSession} className="p-3 bg-gray-800 rounded-full hover:bg-gray-700 transition-colors">
+            <X className="w-6 h-6" />
+          </button>
+        </div>
+
+        <div className="flex flex-col items-center gap-8">
+          <div className={`relative w-48 h-48 rounded-full flex items-center justify-center transition-all duration-100 ${isLiveConnected ? 'bg-blue-600/20' : 'bg-gray-800'}`}>
+            {isLiveConnected && (
+              <>
+                <div className="absolute inset-0 rounded-full border-2 border-blue-500 animate-ping opacity-20"></div>
+                <div className="absolute inset-0 rounded-full bg-blue-500 blur-3xl opacity-20 animate-pulse"></div>
+              </>
+            )}
+
+            {/* Visualizer Orb */}
+            <div
+              className="w-32 h-32 bg-gradient-to-br from-blue-400 to-purple-600 rounded-full shadow-[0_0_50px_rgba(59,130,246,0.5)] transition-transform duration-75 ease-linear flex items-center justify-center"
+              style={{ transform: `scale(${1 + Math.min(0.5, liveVolume)})` }}
+            >
+              <Headphones className="w-12 h-12 text-white" />
+            </div>
+          </div>
+
+          <div className="text-center space-y-2">
+            <h2 className="text-3xl font-bold tracking-tight">NeuroPath Live</h2>
+            <p className="text-blue-200 text-lg animate-pulse">
+              {isLiveConnected ? "Listening..." : "Connecting..."}
+            </p>
+          </div>
+
+          <div className="flex gap-4 mt-8">
+            <button onClick={stopLiveSession} className="px-8 py-3 bg-red-600 hover:bg-red-700 rounded-full font-bold transition-all shadow-lg">
+              End Session
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#e5e5e5] flex transition-all duration-500">
-
-      {/* Conditionally render sidebar based on Focus Mode */}
       {!isFocusMode && <Sidebar />}
 
-      {/* Inner Container */}
       <div className="flex-1 flex overflow-hidden h-screen relative">
-
-        {/* Inner Sidebar - Chat List (Hide in Focus Mode) */}
+        {/* Chat History Sidebar */}
         {!isFocusMode && (
           <div className="w-80 bg-[#7fbaff] flex flex-col p-4 border-r border-blue-300 hidden xl:flex">
-            <div
-              className="flex items-center gap-2 mb-6 text-black font-bold text-lg px-2 cursor-pointer hover:opacity-80 transition-opacity"
-              onClick={startNewChat}
-              role="button"
-              tabIndex={0}
-              aria-label="New Chat"
-            >
-              <div className="w-6 h-6 bg-[#007bff] rounded-full flex items-center justify-center">
-                <Plus className="w-4 h-4 text-white" />
-              </div>
+            <div onClick={startNewChat} className="flex items-center gap-2 mb-6 text-black font-bold text-lg px-2 cursor-pointer hover:opacity-80 transition-opacity">
+              <div className="w-6 h-6 bg-[#007bff] rounded-full flex items-center justify-center"><Plus className="w-4 h-4 text-white" /></div>
               New Chat
               <Edit className="ml-auto w-5 h-5 opacity-50" />
             </div>
-
             <div className="mb-6 relative">
               <Search className="absolute left-3 top-2.5 text-black w-4 h-4" />
-              <input
-                type="text"
-                placeholder="Search Chats"
-                className="w-full bg-transparent border border-black/10 rounded-lg pl-9 pr-3 py-2 text-sm placeholder-black font-medium focus:outline-none focus:bg-white/10"
-                aria-label="Search Chats"
-              />
+              <input type="text" placeholder="Search Chats" className="w-full bg-transparent border border-black/10 rounded-lg pl-9 pr-3 py-2 text-sm placeholder-black font-medium focus:outline-none focus:bg-white/10" />
             </div>
-
             <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
-              <div className="text-xs font-bold text-black/50 mb-3 uppercase tracking-wider">Previous Questions</div>
               <div className="space-y-2">
                 {messages.filter(m => m.role === 'user').slice().reverse().map((msg) => (
                   <div key={msg.id} className="p-3 bg-white/20 hover:bg-white/30 rounded-lg cursor-pointer transition-colors group">
@@ -251,12 +382,8 @@ export const Insights: React.FC = () => {
                       <MessageSquare className="w-3.5 h-3.5 opacity-60" />
                       <span className="truncate">{msg.text}</span>
                     </div>
-                    <div className="text-[10px] text-black/50 pl-5.5">{msg.timestamp}</div>
                   </div>
                 ))}
-                {messages.length === 0 && (
-                  <div className="text-sm text-black/40 italic p-2">No history yet...</div>
-                )}
               </div>
             </div>
           </div>
@@ -265,7 +392,6 @@ export const Insights: React.FC = () => {
         {/* Main Chat Area */}
         <div className="flex-1 bg-[#f8fafc] flex flex-col relative">
 
-          {/* Top Bar */}
           <div className={`flex justify-between items-center p-4 md:p-6 border-b border-gray-100 bg-white shadow-sm z-20 ${isFocusMode ? 'sticky top-0' : ''}`}>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-lg">
@@ -278,92 +404,43 @@ export const Insights: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-4">
-              {/* Focus Mode Toggle */}
+              {/* Live Mode Trigger */}
               <button
-                onClick={() => setIsFocusMode(!isFocusMode)}
-                className={`
-                        flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold transition-all
-                        ${isFocusMode ? 'bg-purple-100 text-purple-700 ring-2 ring-purple-500' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}
-                    `}
-                title={isFocusMode ? "Exit Focus Mode" : "Enter Focus Mode"}
-                aria-label={isFocusMode ? "Exit Focus Mode" : "Enter Focus Mode"}
+                onClick={startLiveSession}
+                className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-red-500 to-pink-600 text-white rounded-full shadow-md hover:shadow-lg hover:scale-105 transition-all"
               >
-                {isFocusMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                <span className="hidden md:inline">{isFocusMode ? "Exit Focus" : "Focus Mode"}</span>
+                <Activity className="w-4 h-4 animate-pulse" />
+                <span className="text-sm font-bold">Live Voice</span>
               </button>
 
               <div className="h-6 w-px bg-gray-200 hidden md:block"></div>
 
-              <button onClick={startNewChat} className="text-gray-400 hover:text-red-500 transition-colors p-2" title="Clear Chat" aria-label="Clear Chat History">
-                <Eraser className="w-5 h-5" />
+              <button onClick={() => setIsFocusMode(!isFocusMode)} className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold transition-all ${isFocusMode ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-600'}`}>
+                {isFocusMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
-
-              {!isFocusMode && (
-                <div className="flex items-center gap-3 hidden md:flex">
-                  <div className="text-right">
-                    <div className="text-sm font-bold text-gray-900">{user?.name || 'User'}</div>
-                    <div className="text-xs text-gray-500">Student</div>
-                  </div>
-                  <img
-                    src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.name || 'User'}`}
-                    alt="Profile"
-                    className="w-10 h-10 rounded-full bg-gray-100 border border-white shadow-sm"
-                  />
-                </div>
-              )}
             </div>
           </div>
 
-          {/* Content Area - Scrollable */}
           <div className="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth bg-[#f8fafc]">
             <div className="max-w-3xl mx-auto w-full h-full flex flex-col">
-
               {messages.length === 0 ? (
                 <div className="flex-1 flex flex-col justify-center items-center text-center animate-in fade-in duration-500">
-                  <div className="w-24 h-24 bg-blue-50 rounded-full flex items-center justify-center mb-6">
-                    <span className="text-4xl">👋</span>
-                  </div>
-                  <h1 className="text-3xl md:text-4xl font-bold mb-3 text-slate-800">Hello, <span className="text-[#007bff]">{user?.name || 'Student'}</span></h1>
+                  <div className="w-24 h-24 bg-blue-50 rounded-full flex items-center justify-center mb-6 text-4xl">👋</div>
+                  <h1 className="text-3xl font-bold mb-3 text-slate-800">Hello, <span className="text-[#007bff]">{user?.name || 'Student'}</span></h1>
                   <p className="text-lg text-slate-500 mb-8 max-w-md">I'm your learning assistant. I can help explain topics, create study plans, or debug code.</p>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-2xl">
-                    {[
-                      { title: "Study Plan", prompt: "Create a study plan for my upcoming Data Structures exam next week." },
-                      { title: "Explain Concept", prompt: "Explain Binary Search Trees like I'm 10 years old." },
-                      { title: "Debug Help", prompt: "I have a syntax error in my Python loop, can you help me find it?" },
-                      { title: "Simplify Text", prompt: "I have a complex paragraph I need simplified." }
-                    ].map((item, i) => (
-                      <button
-                        key={i}
-                        onClick={() => handleSendMessage(item.prompt)}
-                        className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm hover:shadow-md hover:border-blue-300 hover:scale-[1.02] transition-all text-left"
-                      >
-                        <div className="font-bold text-slate-700 mb-1">{item.title}</div>
-                        <div className="text-xs text-slate-400 truncate">{item.prompt}</div>
-                      </button>
-                    ))}
-                  </div>
                 </div>
               ) : (
-                <div className="flex-1 pb-20 pt-4" role="log" aria-live="polite">
-                  {messages.map((msg, idx) => (
-                    <MessageBubble
-                      key={msg.id}
-                      message={msg}
-                      onAction={msg.role === 'model' ? handleAction : undefined}
-                    />
+                <div className="flex-1 pb-20 pt-4">
+                  {messages.map((msg) => (
+                    <MessageBubble key={msg.id} message={msg} onAction={msg.role === 'model' ? handleAction : undefined} />
                   ))}
-
                   {isLoading && (
                     <div className="flex w-full mb-6 justify-start animate-pulse">
                       <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center shrink-0 mr-3 mt-1 opacity-70">
                         <RefreshCcw className="w-4 h-4 text-white animate-spin" />
                       </div>
-                      <div className="bg-white border border-gray-100 rounded-[20px] rounded-tl-sm p-4 shadow-sm flex items-center gap-1.5 h-12">
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
-                        <span className="ml-2 text-xs text-gray-400 font-medium">Gemini is thinking...</span>
+                      <div className="bg-white border border-gray-100 rounded-[20px] rounded-tl-sm p-4 shadow-sm h-12 flex items-center">
+                        <span className="text-xs text-gray-400 font-medium">Thinking...</span>
                       </div>
                     </div>
                   )}
@@ -373,58 +450,30 @@ export const Insights: React.FC = () => {
             </div>
           </div>
 
-          {/* Input Bar Area */}
           <div className="p-4 md:p-6 bg-white border-t border-gray-100 sticky bottom-0 z-10">
             <div className="max-w-3xl mx-auto w-full relative">
-              <div className={`
-                    border-2 transition-all rounded-[24px] p-2 pl-4 flex items-center bg-gray-50 
-                    ${isLoading ? 'border-gray-100 opacity-80' : 'border-gray-200 focus-within:border-[#007bff] focus-within:bg-white focus-within:shadow-lg'}
-                    ${isDictating ? 'border-red-400 ring-2 ring-red-100' : ''}
-                  `}>
-                <Plus className="w-8 h-8 text-gray-400 p-1.5 cursor-pointer hover:bg-gray-200 rounded-full transition-colors mr-2" />
-
+              <div className={`border-2 transition-all rounded-[24px] p-2 pl-4 flex items-center bg-gray-50 ${isLoading ? 'border-gray-100 opacity-80' : 'border-gray-200 focus-within:border-[#007bff]'}`}>
                 <input
                   type="text"
-                  placeholder={isDictating ? "Listening..." : isLoading ? "Please wait..." : "Ask anything..."}
-                  className="flex-1 outline-none text-base bg-transparent px-2 py-2 text-slate-700 placeholder-slate-400"
+                  placeholder={isDictating ? "Listening..." : "Ask anything..."}
+                  className="flex-1 outline-none text-base bg-transparent px-2 py-2 text-slate-700"
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={handleKeyDown}
                   disabled={isLoading}
-                  aria-label="Message Input"
                 />
-
                 <div className="flex items-center gap-2 pr-2">
-                  <button
-                    onClick={toggleDictation}
-                    className={`p-1.5 rounded-full transition-colors ${isDictating ? 'bg-red-100 text-red-500 animate-pulse' : 'hover:bg-gray-200 text-gray-400'}`}
-                    title="Voice Input"
-                  >
+                  <button onClick={toggleDictation} className={`p-1.5 rounded-full transition-colors ${isDictating ? 'bg-red-100 text-red-500 animate-pulse' : 'hover:bg-gray-200 text-gray-400'}`}>
                     {isDictating ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
                   </button>
-
-                  <button
-                    onClick={() => handleSendMessage()}
-                    disabled={!inputValue.trim() || isLoading}
-                    className={`
-                            w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-sm
-                            ${inputValue.trim() && !isLoading ? 'bg-[#007bff] text-white hover:bg-blue-600 hover:scale-105' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}
-                          `}
-                    aria-label="Send Message"
-                  >
+                  <button onClick={() => handleSendMessage()} disabled={!inputValue.trim() || isLoading} className="w-10 h-10 rounded-full bg-[#007bff] text-white hover:bg-blue-600 flex items-center justify-center">
                     <ArrowUp className="w-5 h-5" />
                   </button>
                 </div>
               </div>
-
-              <div className="text-center mt-3 text-[10px] text-gray-400 font-medium">
-                NeuroPath AI can make mistakes. Please check important info.
-              </div>
             </div>
           </div>
-
         </div>
-
       </div>
     </div>
   );

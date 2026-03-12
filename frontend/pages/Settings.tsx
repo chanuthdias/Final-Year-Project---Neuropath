@@ -6,13 +6,14 @@ import {
     X, Check, Zap, Type, Heading, Link, Search, AlignCenter, AlignLeft,
     Moon, Sun, Droplet, Layers, MousePointer2, VolumeX, ImageOff, Pause,
     RefreshCcw, Aperture, Activity, Maximize, ZoomIn, EyeOff, Shield, Palette,
-    Save, Trash2, Gauge, BookOpen
+    Save, Trash2, Gauge, BookOpen, AlertTriangle
 } from 'lucide-react';
 import { Button } from '../components/UI';
 
 export const Settings: React.FC = () => {
-    const { setScreen, accessibilitySettings, updateAccessibilitySetting, resetAccessibilitySettings, setMode, theme, presets, savePreset, applyPreset, deletePreset } = useStore();
+    const { setScreen, accessibilitySettings, updateAccessibilitySetting, resetAccessibilitySettings, setMode, theme, presets, savePreset, applyPreset, deletePreset, deleteAccount } = useStore();
     const [newPresetName, setNewPresetName] = useState('');
+    const [deleteConfirm, setDeleteConfirm] = useState(false);
 
     const toggleSetting = (key: keyof AccessibilitySettings) => {
         updateAccessibilitySetting({ [key]: !accessibilitySettings[key] });
@@ -43,6 +44,14 @@ export const Settings: React.FC = () => {
         if (newPresetName.trim()) {
             savePreset(newPresetName);
             setNewPresetName('');
+        }
+    };
+
+    const handleDeleteAccount = () => {
+        if (deleteConfirm) {
+            deleteAccount();
+        } else {
+            setDeleteConfirm(true);
         }
     };
 
@@ -396,6 +405,32 @@ export const Settings: React.FC = () => {
                                 <ToggleButton icon={VolumeX} label="Mute Sounds" active={accessibilitySettings.muteSounds} onClick={() => toggleSetting('muteSounds')} />
                                 <ToggleButton icon={ImageOff} label="Hide Images" active={accessibilitySettings.hideImages} onClick={() => toggleSetting('hideImages')} />
                                 <ToggleButton icon={MousePointer2} label="Big Cursor" active={accessibilitySettings.bigCursor} onClick={() => toggleSetting('bigCursor')} />
+                            </div>
+                        </section>
+
+                        {/* DANGER ZONE: DELETE ACCOUNT */}
+                        <section className="bg-red-50 rounded-xl p-6 shadow-sm border border-red-100">
+                            <h2 className="text-lg font-bold text-red-700 mb-2 flex items-center gap-2">
+                                <AlertTriangle className="w-5 h-5 text-red-600" /> Danger Zone
+                            </h2>
+                            <p className="text-sm text-red-600 mb-4">
+                                Once you delete your account, there is no going back. All your data, preferences, and progress will be permanently removed.
+                            </p>
+                            <div className="flex items-center gap-4">
+                                <Button
+                                    onPress={handleDeleteAccount}
+                                    className={`!bg-red-600 hover:!bg-red-700 !text-white whitespace-nowrap border-red-600`}
+                                >
+                                    {deleteConfirm ? "Are you sure? Click to Confirm" : "Delete Account"}
+                                </Button>
+                                {deleteConfirm && (
+                                    <button
+                                        onClick={() => setDeleteConfirm(false)}
+                                        className="text-sm text-gray-500 hover:text-gray-700 underline"
+                                    >
+                                        Cancel
+                                    </button>
+                                )}
                             </div>
                         </section>
 

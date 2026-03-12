@@ -1,5 +1,5 @@
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { useStore } from '../store';
 import { CircularProgress } from '../components/CircularProgress';
 import { Button } from '../components/UI';
@@ -7,12 +7,11 @@ import { Brain, ArrowRight } from 'lucide-react';
 import { speak } from '../utils/speech';
 
 export const Results: React.FC = () => {
-  const { getScores, isTTSEnabled, setScreen, determineTheme, theme } = useStore();
+  const { getScores, isTTSEnabled, setScreen, theme } = useStore();
 
-  // Calculate theme based on the quiz result immediately
-  useEffect(() => {
-    determineTheme();
-  }, []);
+  // Note: We removed the client-side `determineTheme()` call here.
+  // The theme and pathVector are now determined by the backend upon quiz submission,
+  // stored in the DB, and loaded into the store via `initializePreferences()` in the Quiz component.
 
   const scores = getScores();
 

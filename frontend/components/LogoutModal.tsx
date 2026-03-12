@@ -2,11 +2,24 @@
 import React from 'react';
 import { useStore } from '../store';
 import { Button } from './UI';
+import { ShieldAlert, RefreshCw } from 'lucide-react';
+import { api } from '../utils/api';
 
 export const LogoutModal: React.FC = () => {
-  const { isLogoutModalOpen, closeLogoutModal, logout } = useStore();
+  const { isLogoutModalOpen, closeLogoutModal, logout, simulateCompromise } = useStore();
 
   if (!isLogoutModalOpen) return null;
+
+  const handleGlobalRotation = async () => {
+    try {
+      await api.rotateGlobalKeys();
+      alert("All keys rotated globally. Everyone will be logged out on next request.");
+      logout();
+      closeLogoutModal();
+    } catch (e) {
+      alert("Rotation failed");
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-white/30 backdrop-blur-md animate-in fade-in duration-200">
@@ -36,6 +49,29 @@ export const LogoutModal: React.FC = () => {
           >
             Logout
           </Button>
+        </div>
+
+        {/* Development Tools: Key Rotation */}
+        <div className="mt-12 pt-6 border-t border-gray-200 w-full flex flex-col gap-3">
+          <button
+            onClick={() => {
+              closeLogoutModal();
+              simulateCompromise();
+            }}
+            className="text-xs font-bold text-red-400 hover:text-red-600 flex items-center justify-center gap-2 uppercase tracking-wide w-full"
+          >
+            <ShieldAlert className="w-4 h-4" /> Simulate Account Compromise
+          </button>
+
+          <button
+            onClick={handleGlobalRotation}
+            className="text-xs font-bold text-orange-400 hover:text-orange-600 flex items-center justify-center gap-2 uppercase tracking-wide w-full"
+          >
+            <RefreshCw className="w-4 h-4" /> Rotate Global Keys (Admin)
+          </button>
+          <p className="text-[10px] text-gray-400">
+            (Simulates key rotation & revocation)
+          </p>
         </div>
       </div>
     </div>

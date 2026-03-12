@@ -9,6 +9,7 @@ interface AuthResponse {
     neuroType?: string;
     role?: 'student' | 'parent' | 'teacher' | 'admin';
     pathVector?: any;
+    passwordResetRequired?: boolean;
   };
 }
 
@@ -25,7 +26,6 @@ const MOCK_VIDEOS = [
     institution: 'Khan Academy',
     year: '2023'
   },
-  // ... (keeping other mocks same for brevity)
 ];
 
 const MOCK_QUESTIONS = [
@@ -77,9 +77,19 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include'
       });
+
+      if (response.status === 403) {
+        const data = await response.json();
+        if (data.code === 'PASSWORD_RESET_REQUIRED') {
+          // Throwing a specific error that the UI Store can catch to redirect
+          throw new Error('PASSWORD_RESET_REQUIRED');
+        }
+      }
+
       if (!response.ok) return null;
       return await response.json();
-    } catch (error) {
+    } catch (error: any) {
+      if (error.message === 'PASSWORD_RESET_REQUIRED') throw error;
       return null;
     }
   },
@@ -103,6 +113,51 @@ export const api = {
     try {
       await fetch(`${API_URL}/auth/logout`, { method: 'POST', credentials: 'include' });
     } catch (e) { }
+  },
+
+  // --- SECURITY FEATURES ---
+
+  // Trigger Account Compromise (Simulation)
+  simulateCompromise: async () => {
+    const response = await fetch(`${API_URL}/auth/simulate-compromise`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include'
+    });
+    return await response.json();
+  },
+
+  // Trigger Global Key Rotation (Simulation)
+  rotateGlobalKeys: async () => {
+    const response = await fetch(`${API_URL}/auth/rotate-global-keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include'
+    });
+    return await response.json();
+  },
+
+  // Reset Password (Remediation)
+  resetPassword: async (newPassword: string) => {
+    const response = await fetch(`${API_URL}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ newPassword })
+    });
+    if (!response.ok) throw new Error("Reset failed");
+    return await response.json();
+  },
+
+  // Delete Account
+  deleteAccount: async () => {
+    const response = await fetch(`${API_URL}/auth/delete-account`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include'
+    });
+    if (!response.ok) throw new Error("Delete failed");
+    return await response.json();
   },
 
   // Update User Neuro Type (Encrypted on Server)

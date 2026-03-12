@@ -14,6 +14,7 @@ import { Settings } from './pages/Settings';
 import { About } from './pages/About';
 import { Community } from './pages/Community';
 import { Summary } from './pages/Summary';
+import { ResetPassword } from './pages/ResetPassword';
 import { useStore } from './store';
 import { Toast } from './components/Toast';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
@@ -168,6 +169,7 @@ const App: React.FC = () => {
       case 'about': return <About />;
       case 'community': return <Community />;
       case 'summary': return <Summary />;
+      case 'reset-password': return <ResetPassword />;
       default: return <Login />;
     }
   };
