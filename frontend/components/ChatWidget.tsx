@@ -91,7 +91,7 @@ export const ChatWidget: React.FC = () => {
 
     // 2. Call API (hidden from user chat history until response)
     try {
-      const response = await fetch('http://localhost:5000/api/chat', {
+      const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -175,7 +175,7 @@ export const ChatWidget: React.FC = () => {
       const modelMsgId = (Date.now() + 1).toString();
       setMessages(prev => [...prev, { id: modelMsgId, role: 'model', text: '', timestamp: '' }]);
 
-      const response = await fetch('http://localhost:5000/api/chat', {
+      const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: historyPayload, systemContext: systemContext }),

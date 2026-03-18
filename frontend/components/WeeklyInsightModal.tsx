@@ -43,20 +43,20 @@ export const WeeklyInsightModal: React.FC = () => {
         `;
 
         try {
-            const response = await fetch('http://localhost:5000/api/chat', {
+            const response = await fetch('/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ 
-                    contents: [{ role: 'user', parts: [{ text: prompt }] }] 
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts: [{ text: prompt }] }]
                 }),
             });
 
             if (!response.body) throw new Error("No response");
-            
+
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             let fullText = '';
-            
+
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
@@ -79,7 +79,7 @@ export const WeeklyInsightModal: React.FC = () => {
     return (
         <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-300">
             <div className="bg-white max-w-2xl w-full rounded-[30px] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-                
+
                 {/* Header */}
                 <div className="bg-gradient-to-r from-purple-600 to-indigo-600 p-6 flex justify-between items-center text-white shrink-0">
                     <div className="flex items-center gap-3">
@@ -104,7 +104,7 @@ export const WeeklyInsightModal: React.FC = () => {
                         </div>
                     ) : (
                         <div className="prose prose-purple max-w-none">
-                             <div className="markdown-content" dangerouslySetInnerHTML={renderMarkdown(insightText)} />
+                            <div className="markdown-content" dangerouslySetInnerHTML={renderMarkdown(insightText)} />
                         </div>
                     )}
                 </div>

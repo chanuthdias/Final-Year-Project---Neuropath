@@ -4,9 +4,10 @@ import { useStore } from '../store';
 import { Button } from '../components/UI';
 import { Brain, Volume2, VolumeX, ArrowRight, ArrowLeft, RefreshCcw, AlertCircle } from 'lucide-react';
 import { speak } from '../utils/speech';
+import { api } from '@/utils/api';
 // import { MicroBreak } from '../components/MicroBreak';
 
-const API_URL = 'http://localhost:5000/api';
+const API_URL = '/api';
 
 export const Quiz: React.FC = () => {
   const {
@@ -64,47 +65,32 @@ export const Quiz: React.FC = () => {
 
   // Handle Submission
   const handleSubmit = async () => {
-    // 1. Validate all questions answered
-    // We convert the answers object (id -> index) to an ordered array based on questions list
-    const answerArray = questions.map(q => answers[q.id]);
+    const answerArray = questions.map((q) => answers[q.id]);
 
     if (answerArray.includes(undefined)) {
       const missingIdx = answerArray.indexOf(undefined);
       alert(`Please answer Question ${missingIdx + 1} before finishing.`);
-      // Optionally navigate to that question: useStore would need a jumpTo function or we cycle manually
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      // 2. Submit to Backend
-      const response = await fetch(`${API_URL}/quiz/submit`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          // Include Auth Token from cookie (handled by browser credentials: include) or header if stored
-        },
-        credentials: 'include', // Important for cookies
-        body: JSON.stringify({ answers: answerArray })
-      });
+      const data = await api.submitQuiz(answerArray);
 
-      if (!response.ok) throw new Error("Server error during submission");
+      console.log('Generated PathVector:', data.pathVector);
 
-      const data = await response.json();
-      console.log("Generated PathVector:", data.pathVector);
+      try {
+        await initializePreferences();
+      } catch (innerErr: any) {
+        console.error('initializePreferences failed:', innerErr);
+        alert(innerErr?.message || 'Preferences initialization failed');
+      }
 
-      // 3. Update Local State (re-fetch profile/session to sync store)
-      await initializePreferences();
-
-      // 4. Redirect
-      setScreen('results'); // Or directly to dashboard if preferred, but results page shows the scores nicely
-
-    } catch (err) {
-      console.error("Error:", err);
-      alert("Failed to generate path – please try again.");
-    } finally {
-      setIsSubmitting(false);
+      setScreen('results');
+    } catch (err: any) {
+      console.error('Quiz submission failed:', err);
+      alert(err.message || 'Failed to generate path – please try again.');
     }
   };
 
@@ -216,17 +202,18 @@ export const Quiz: React.FC = () => {
         <button
           onClick={prevQuestion}
           disabled={currentQuestionIndex === 0}
-          className="flex items-center gap-2 disabled:opacity-30 hover:text-[#007bff] transition-colors"
+          className="flex items-center justify-center gap-2 px-6 py-3 text-lg font-bold rounded-2xl transition-all shadow-md border-2 bg-[#007bff] text-white border-[#007bff] hover:bg-white hover:text-[#007bff] disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-[#007bff] disabled:hover:text-white"
         >
-          <ArrowLeft size={20} /> Previous
+          <ArrowLeft size={24} /> Previous
         </button>
         <span className="text-3xl font-bold">{progressPct} %</span>
         <button
           onClick={handleNext}
           disabled={!isAnswered}
-          className={`flex items-center gap-2 transition-colors ${!isAnswered ? 'opacity-30 cursor-not-allowed' : 'hover:text-[#007bff]'}`}
+          className={`flex items-center justify-center gap-3 px-8 py-4 text-xl font-extrabold rounded-2xl transition-all shadow-lg border-2 ${!isAnswered ? 'bg-gray-300 text-gray-500 border-gray-300 cursor-not-allowed shadow-none' : 'bg-[#007bff] text-white border-[#007bff] hover:bg-white hover:text-[#007bff] hover:scale-105 active:scale-95'}`}
+          aria-label={currentQuestionIndex === totalQuestions - 1 ? 'Finish and Generate Path' : 'Next Question'}
         >
-          {currentQuestionIndex === totalQuestions - 1 ? 'Finish & Generate' : 'Next'} <ArrowRight size={20} />
+          {currentQuestionIndex === totalQuestions - 1 ? 'Finish & Generate' : 'Next'} <ArrowRight size={28} />
         </button>
       </div>
 

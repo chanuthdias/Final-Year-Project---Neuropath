@@ -111,7 +111,6 @@ const SCORE_MAP: Record<string, number> = {
   "Often": 75, "Frequently": 75, "Very much": 75, "Yes, quite a bit": 75,
   "Always": 100, "Extremely": 100, "Intensely": 100
 };
-
 export interface AccessibilitySettings {
   profile: 'ASD' | 'ADHD' | 'Dyslexia' | 'Dyspraxia' | 'Dyscalculia' | 'General' | null;
   contentScaling: number;
@@ -350,6 +349,10 @@ const MOCK_ACHIEVEMENTS: Achievement[] = [
   { id: '3', title: 'Early Bird', description: 'Completed a lesson before 9AM', icon: 'Sun' },
 ];
 
+const hasCompletedOnboarding = (pathVector: any) => {
+  return !!pathVector && typeof pathVector === 'object' && Object.keys(pathVector).length > 0;
+};
+
 export const useStore = create<AppState>((set, get) => ({
   currentScreen: 'login',
   setScreen: (screen) => set({ currentScreen: screen, navigatedFromResume: false }),
@@ -363,7 +366,7 @@ export const useStore = create<AppState>((set, get) => ({
       const authData = await api.checkSession();
       if (authData && authData.user) {
         // Redirect to welcome if user is not fully onboarded (missing pathVector)
-        const targetScreen = authData.user.pathVector ? 'dashboard' : 'welcome';
+        const targetScreen = hasCompletedOnboarding(authData.user.pathVector) ? 'dashboard' : 'quiz';
         set({ user: authData.user, currentScreen: targetScreen });
 
         if (authData.user.neuroType && THEMES[authData.user.neuroType]) {
@@ -742,7 +745,7 @@ export const useStore = create<AppState>((set, get) => ({
       localStorage.setItem('neuroPath_mode', data.user.neuroType || 'General');
 
       // Determine destination: If pathVector missing (new account), go to welcome/quiz.
-      const targetScreen = data.user.pathVector ? 'dashboard' : 'welcome';
+      const targetScreen = hasCompletedOnboarding(data.user.pathVector) ? 'dashboard' : 'quiz';
 
       set({
         user: data.user,
@@ -787,7 +790,7 @@ export const useStore = create<AppState>((set, get) => ({
       }
 
       // Determine destination: If pathVector missing (new account), go to welcome/quiz.
-      const targetScreen = data.user.pathVector ? 'dashboard' : 'welcome';
+      const targetScreen = hasCompletedOnboarding(data.user.pathVector) ? 'dashboard' : 'quiz';
 
       set({
         user: data.user,
@@ -804,8 +807,10 @@ export const useStore = create<AppState>((set, get) => ({
       get().showNotification(`Welcome back, ${googleUser.name}!`, 'success');
       get().fetchDashboardStats();
     } catch (err: any) {
-      set({ error: "Google Login failed", isLoading: false });
-      get().showNotification("Google Login failed", 'error');
+      console.error("Google login error:", err);
+      const message = err?.message || "Google Login failed";
+      set({ error: message, isLoading: false });
+      get().showNotification(message, 'error');
     }
   },
 
@@ -858,11 +863,57 @@ export const useStore = create<AppState>((set, get) => ({
     set({ currentScreen: 'reset-password' });
     get().showNotification("Account Compromised! Password reset forced.", "error");
   },
-
+  
   deleteAccount: async () => {
     try {
       await api.deleteAccount();
-      get().logout(); // Logout on frontend to clear state
+      await api.logout();
+
+      set({
+        user: null,
+        currentScreen: 'signup',
+        answers: {},
+        googleAccessToken: null,
+        currentQuestionIndex: 0,
+        error: null,
+        isLogoutModalOpen: false,
+        questions: [],
+        theme: THEMES.General,
+        activeCourse: null,
+        startedCourses: [],
+        selectedSubjects: [],
+        extraLearningComments: '',
+        accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
+        isFocusTimerRunning: false,
+        focusTimeRemaining: 0,
+        savedLessons: [],
+        lessonNotes: {},
+        videoProgress: {},
+        mood: null,
+        bookmarks: [],
+        videosSinceLastQuiz: 0,
+        isPopQuizOpen: false,
+        sessionLogs: [],
+        overloadHistory: [],
+        presets: [],
+        isDictating: false,
+        lastCompletionEvent: 0,
+        fairnessHistory: [],
+        isCrisisModalOpen: false,
+        hasSeenTour: false,
+        isInsightModalOpen: false,
+        pathVector: DEFAULT_PATH_VECTOR
+      });
+
+      localStorage.removeItem('neuroPath_mode');
+      localStorage.removeItem('neuroPath_settings');
+      localStorage.removeItem('neuroPath_bookmarks');
+      localStorage.removeItem('neuroPath_presets');
+      localStorage.removeItem('neuroPath_overloadHistory');
+      localStorage.removeItem('neuroPath_fairnessHistory');
+      localStorage.removeItem('neuroPath_tourCompleted');
+      localStorage.removeItem('neuroPath_vector');
+
       get().showNotification("Account successfully deleted.", "success");
     } catch (e) {
       get().showNotification("Failed to delete account.", "error");

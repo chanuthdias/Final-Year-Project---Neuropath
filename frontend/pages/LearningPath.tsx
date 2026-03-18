@@ -1,10 +1,40 @@
 
-
 import React, { useState } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/UI';
-import { CheckCircle, Lock, Play, Clock, BookOpen, Trash2, ArrowLeft, Flag, Bookmark, Filter } from 'lucide-react';
+import { CheckCircle, Lock, Play, Clock, BookOpen, Trash2, ArrowLeft, Flag, Bookmark, Filter, Info, X } from 'lucide-react';
 import { useStore } from '../store';
+
+const InsightTooltip: React.FC = () => {
+    const [isOpen, setIsOpen] = useState(false);
+
+    return (
+        <div className="relative inline-block ml-2">
+            <button
+                onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
+                className="text-blue-500 hover:text-blue-700 transition-colors flex items-center gap-1 bg-blue-50 px-2 py-1 rounded-full text-xs font-medium"
+                title="Personalization Insight"
+            >
+                <Info className="w-3 h-3" />
+                Why this path?
+            </button>
+
+            {isOpen && (
+                <div className="absolute z-50 left-0 top-full mt-2 w-64 bg-white border border-blue-100 shadow-lg rounded-xl p-4 text-sm text-gray-700 animate-in fade-in zoom-in-95">
+                    <div className="flex justify-between items-start mb-2">
+                        <h4 className="font-bold text-blue-900 flex items-center gap-1">
+                            <Info className="w-4 h-4" /> Personalization Insight
+                        </h4>
+                        <button onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} className="text-gray-400 hover:text-gray-600">
+                            <X className="w-4 h-4" />
+                        </button>
+                    </div>
+                    <p>Based on your preference for visual learning (PathVector $v_3$) and focus duration (PathVector $v_2$), we have prioritized video content with closed captions.</p>
+                </div>
+            )}
+        </div>
+    );
+};
 
 export const LearningPath: React.FC = () => {
     const { startedCourses, resumeCourse, theme, setScreen, showNotification, bookmarks, toggleBookmark } = useStore();
@@ -33,8 +63,8 @@ export const LearningPath: React.FC = () => {
     });
 
     // Extract unique values for dropdowns from current courses
-    const institutions = Array.from(new Set(startedCourses.map(c => c.institution || 'Unknown'))).filter(i => i !== 'Unknown');
-    const years = Array.from(new Set(startedCourses.map(c => c.year || '2024'))).sort();
+    const institutions = Array.from(new Set(startedCourses.map(c => c.institution || 'Unknown'))).filter(i => i !== 'Unknown') as string[];
+    const years = Array.from(new Set(startedCourses.map(c => c.year || '2024'))).sort() as string[];
 
     return (
         <DashboardLayout>
@@ -133,7 +163,10 @@ export const LearningPath: React.FC = () => {
                                                     className="w-24 h-16 object-cover rounded-lg bg-gray-100"
                                                 />
                                                 <div>
-                                                    <h3 className="text-lg font-bold text-gray-900 line-clamp-1">{course.title}</h3>
+                                                    <h3 className="text-lg font-bold text-gray-900 line-clamp-1 flex items-center">
+                                                        {course.title}
+                                                        <InsightTooltip />
+                                                    </h3>
                                                     <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
                                                         <span>{course.channelTitle}</span>
                                                         {course.institution && <span>• {course.institution}</span>}

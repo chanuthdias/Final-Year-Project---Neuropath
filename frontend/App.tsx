@@ -41,25 +41,12 @@ const App: React.FC = () => {
     };
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleThemeChange = (e: MediaQueryListEvent) => {
-      if (!accessibilitySettings.contrast && !accessibilitySettings.invertColors) {
-        updateAccessibilitySetting({ contrast: e.matches ? 'dark' : null });
-        if (e.matches) showNotification("Switched to High Contrast (Dark) based on system settings", "info");
-      }
-    };
-    mediaQuery.addEventListener('change', handleThemeChange);
-    if (mediaQuery.matches && !accessibilitySettings.contrast) {
-      updateAccessibilitySetting({ contrast: 'dark' });
-    }
-
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      mediaQuery.removeEventListener('change', handleThemeChange);
     };
-  }, [accessibilitySettings.contrast]);
+  }, []);
 
   // --- Crisis Gentle Detection Logic ---
   useEffect(() => {

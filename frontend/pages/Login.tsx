@@ -29,10 +29,19 @@ export const Login: React.FC = () => {
         client_id: GOOGLE_CLIENT_ID,
         scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube.readonly',
         callback: (tokenResponse: any) => {
-          if (tokenResponse && tokenResponse.access_token) {
+          if (tokenResponse?.error) {
+            console.error("Google OAuth error:", tokenResponse);
+            alert(tokenResponse.error_description || tokenResponse.error || "Google sign-in failed.");
+            return;
+          }
+
+          if (tokenResponse?.access_token) {
             if (moodSelection) setMood(moodSelection);
             loginWithGoogle(tokenResponse.access_token);
+            return;
           }
+
+          alert("Google sign-in did not return an access token.");
         },
       });
       client.requestAccessToken();
