@@ -366,7 +366,7 @@ export const useStore = create<AppState>((set, get) => ({
       const authData = await api.checkSession();
       if (authData && authData.user) {
         // Redirect to welcome if user is not fully onboarded (missing pathVector)
-        const targetScreen = hasCompletedOnboarding(authData.user.pathVector) ? 'dashboard' : 'quiz';
+        const targetScreen = hasCompletedOnboarding(authData.user.pathVector) ? 'dashboard' : 'welcome';
         set({ user: authData.user, currentScreen: targetScreen });
 
         if (authData.user.neuroType && THEMES[authData.user.neuroType]) {
@@ -745,7 +745,7 @@ export const useStore = create<AppState>((set, get) => ({
       localStorage.setItem('neuroPath_mode', data.user.neuroType || 'General');
 
       // Determine destination: If pathVector missing (new account), go to welcome/quiz.
-      const targetScreen = hasCompletedOnboarding(data.user.pathVector) ? 'dashboard' : 'quiz';
+      const targetScreen = hasCompletedOnboarding(data.user.pathVector) ? 'dashboard' : 'welcome';
 
       set({
         user: data.user,
@@ -790,7 +790,7 @@ export const useStore = create<AppState>((set, get) => ({
       }
 
       // Determine destination: If pathVector missing (new account), go to welcome/quiz.
-      const targetScreen = hasCompletedOnboarding(data.user.pathVector) ? 'dashboard' : 'quiz';
+      const targetScreen = hasCompletedOnboarding(data.user.pathVector) ? 'dashboard' : 'welcome';
 
       set({
         user: data.user,
