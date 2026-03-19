@@ -1,7 +1,7 @@
 """
-Alternative AI Providers Service
-Integrates: Hugging Face Inference API, Groq API
-Used as fallback/supplement to Gemini in the Insights page.
+Alternative AI Providers
+- Groq uses the OpenAI-compatible chat completions API.
+- Hugging Face uses the current Inference Providers OpenAI-compatible router endpoint.
 """
 import httpx
 from collections.abc import AsyncGenerator
@@ -9,151 +9,89 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-# Neurotype-specific system prompts (shared with Gemini)
 NEURO_PROMPTS = {
-    "ADHD": "Keep responses SHORT (under 100 words). Use bullet points. Bold key words.",
-    "ASD": "Be literal and precise. Avoid idioms. Use step-by-step format.",
-    "Dyslexia": "Use simple vocabulary. Short sentences. Bold key terms.",
-    "Dyspraxia": "Use numbered steps. Be patient. Suggest keyboard shortcuts.",
-    "Dyscalculia": "Avoid raw numbers. Use visual analogies for math.",
+    "ADHD": "Keep responses SHORT (under 100 words). Use bullet points.",
+    "ASD": "Be literal and precise. Avoid idioms. Step-by-step format.",
+    "Dyslexia": "Simple vocabulary. Short sentences. Bold key terms.",
+    "Dyspraxia": "Numbered steps. Be patient. Suggest shortcuts.",
+    "Dyscalculia": "Avoid raw numbers. Use visual analogies.",
     "General": "Be clear, helpful, and supportive.",
 }
 
 
-async def chat_huggingface(
-    message: str,
-    neuro_type: str = "General",
-    model: str = "mistralai/Mistral-7B-Instruct-v0.3",
-) -> str:
-    """
-    Chat using Hugging Face Inference API.
-    FREE tier: 1000 requests/day.
-    Requires HF_API_KEY in .env
-    """
+def _build_messages(message: str, neuro_type: str, history: list[dict] | None = None) -> list[dict]:
+    instruction = NEURO_PROMPTS.get(neuro_type, NEURO_PROMPTS["General"])
+    messages = [{"role": "system", "content": f"You are NeuroPath AI, an empathetic learning assistant. {instruction}"}]
+    if history:
+        for h in history[-10:]:
+            role = "assistant" if h.get("role") in ("model", "assistant") else "user"
+            messages.append({"role": role, "content": h.get("text", "")[:1000]})
+    messages.append({"role": "user", "content": message})
+    return messages
+
+
+async def chat_huggingface(message: str, neuro_type: str = "General", history: list[dict] | None = None) -> str:
     api_key = getattr(settings, 'hf_api_key', None)
     if not api_key:
         return "Hugging Face API key not configured."
-
-    neuro_instruction = NEURO_PROMPTS.get(neuro_type, NEURO_PROMPTS["General"])
-    prompt = (
-        f"<s>[INST] You are NeuroPath AI, a learning assistant for neurodivergent students. "
-        f"{neuro_instruction}\n\nUser: {message} [/INST]"
-    )
-
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
-                f"https://api-inference.huggingface.co/models/{model}",
-                headers={"Authorization": f"Bearer {api_key}"},
-                json={"inputs": prompt, "parameters": {"max_new_tokens": 500, "temperature": 0.7}},
+                "https://router.huggingface.co/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": settings.hf_model,
+                    "messages": _build_messages(message, neuro_type, history),
+                    "temperature": 0.7,
+                    "max_tokens": 700,
+                },
             )
-            if resp.status_code == 503:
-                return "Model is loading — please try again in 30 seconds."
             resp.raise_for_status()
-            data = resp.json()
-            if isinstance(data, list) and data:
-                text = data[0].get("generated_text", "")
-                # Remove the prompt from response
-                if "[/INST]" in text:
-                    text = text.split("[/INST]")[-1].strip()
-                return text
-            return str(data)
+            return resp.json().get("choices", [{}])[0].get("message", {}).get("content", "No response")
+    except httpx.HTTPStatusError as e:
+        return f"Hugging Face error ({e.response.status_code}). Check token permissions and model availability."
     except Exception as e:
-        print(f"[HuggingFace] Error: {e}")
-        return f"Unable to connect to Hugging Face: {str(e)[:100]}"
+        return f"Hugging Face unavailable: {str(e)[:100]}"
 
 
-async def chat_groq(
-    message: str,
-    neuro_type: str = "General",
-    model: str = "llama-3.3-70b-versatile",
-    history: list[dict] | None = None,
-) -> str:
-    """
-    Chat using Groq API.
-    FREE tier: 30 RPM, 14,400 requests/day.
-    Requires GROQ_API_KEY in .env
-    """
+async def chat_groq(message: str, neuro_type: str = "General", history: list[dict] | None = None) -> str:
     api_key = getattr(settings, 'groq_api_key', None)
     if not api_key:
         return "Groq API key not configured."
-
-    neuro_instruction = NEURO_PROMPTS.get(neuro_type, NEURO_PROMPTS["General"])
-
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "You are NeuroPath AI, an empathetic learning assistant for neurodivergent students. "
-                f"Neurotype adaptation: {neuro_instruction}"
-            ),
-        }
-    ]
-
-    # Add history if provided
-    if history:
-        for h in history[-10:]:
-            messages.append({"role": h.get("role", "user"), "content": h.get("text", "")[:500]})
-
-    messages.append({"role": "user", "content": message})
-
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
                 "https://api.groq.com/openai/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": model,
-                    "messages": messages,
-                    "temperature": 0.7,
-                    "max_tokens": 800,
-                },
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={"model": settings.groq_model, "messages": _build_messages(message, neuro_type, history), "temperature": 0.7, "max_tokens": 800},
             )
             resp.raise_for_status()
-            data = resp.json()
-            return data.get("choices", [{}])[0].get("message", {}).get("content", "No response")
+            return resp.json().get("choices", [{}])[0].get("message", {}).get("content", "No response")
+    except httpx.HTTPStatusError as e:
+        return f"Groq error ({e.response.status_code}). Check the API key, model, and project permissions."
     except Exception as e:
-        print(f"[Groq] Error: {e}")
-        return f"Unable to connect to Groq: {str(e)[:100]}"
+        return f"Groq unavailable: {str(e)[:100]}"
 
 
-async def stream_groq(
-    message: str,
-    neuro_type: str = "General",
-    model: str = "llama-3.3-70b-versatile",
-    history: list[dict] | None = None,
-) -> AsyncGenerator[str, None]:
-    """Streaming version of Groq chat for real-time responses."""
+async def stream_groq(message: str, neuro_type: str = "General", history: list[dict] | None = None) -> AsyncGenerator[str, None]:
     api_key = getattr(settings, 'groq_api_key', None)
     if not api_key:
         yield "Groq API key not configured."
         return
-
-    neuro_instruction = NEURO_PROMPTS.get(neuro_type, NEURO_PROMPTS["General"])
-    messages = [
-        {"role": "system", "content": f"You are NeuroPath AI, empathetic learning assistant. {neuro_instruction}"}
-    ]
-    if history:
-        for h in history[-10:]:
-            messages.append({"role": h.get("role", "user"), "content": h.get("text", "")[:500]})
-    messages.append({"role": "user", "content": message})
-
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             async with client.stream(
-                "POST", "https://api.groq.com/openai/v1/chat/completions",
+                "POST",
+                "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={"model": model, "messages": messages, "temperature": 0.7, "max_tokens": 800, "stream": True},
+                json={"model": settings.groq_model, "messages": _build_messages(message, neuro_type, history), "temperature": 0.7, "max_tokens": 800, "stream": True},
             ) as resp:
+                resp.raise_for_status()
                 async for line in resp.aiter_lines():
                     if line.startswith("data: ") and line != "data: [DONE]":
                         import json
                         try:
-                            chunk = json.loads(line[6:])
-                            delta = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                            delta = json.loads(line[6:]).get("choices", [{}])[0].get("delta", {}).get("content", "")
                             if delta:
                                 yield delta
                         except json.JSONDecodeError:
@@ -163,12 +101,9 @@ async def stream_groq(
 
 
 def get_available_providers() -> list[dict]:
-    """Return which AI providers are configured."""
-    providers = [
-        {"id": "gemini", "name": "Gemini AI", "available": bool(settings.gemini_api_key), "description": "Google Gemini 2.5 Flash"},
-    ]
+    providers = [{"id": "gemini", "name": "Gemini AI", "available": bool(settings.gemini_api_key), "description": "Google Gemini"}]
     if getattr(settings, 'groq_api_key', None):
-        providers.append({"id": "groq", "name": "Groq (Llama 3.3)", "available": True, "description": "Ultra-fast Llama 3.3 70B"})
+        providers.append({"id": "groq", "name": "Groq", "available": True, "description": settings.groq_model})
     if getattr(settings, 'hf_api_key', None):
-        providers.append({"id": "huggingface", "name": "Hugging Face", "available": True, "description": "Open-source Mistral 7B"})
+        providers.append({"id": "huggingface", "name": "Hugging Face", "available": True, "description": settings.hf_model})
     return providers

@@ -23,7 +23,9 @@ class Settings(BaseSettings):
 
     # Alternative AI providers
     hf_api_key: str | None = Field(default=None, alias="HF_API_KEY")
+    hf_model: str = Field(default="openai/gpt-oss-20b", alias="HF_MODEL")
     groq_api_key: str | None = Field(default=None, alias="GROQ_API_KEY")
+    groq_model: str = Field(default="llama-3.1-8b-instant", alias="GROQ_MODEL")
 
     cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
     rate_limit_window_seconds: int = Field(default=60, alias="RATE_LIMIT_WINDOW_SECONDS")

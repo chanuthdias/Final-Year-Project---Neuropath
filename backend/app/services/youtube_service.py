@@ -61,6 +61,7 @@ async def search_youtube_videos(query: str, max_results: int = 12, neuro_type: s
                     "channelTitle": i["snippet"].get("channelTitle", ""),
                     "publishTime": i["snippet"].get("publishTime", ""),
                     "duration": "",
+                    "durationSeconds": 0,
                 } for i in items if i.get("id", {}).get("videoId")][:max_results]
 
             detail.raise_for_status()
@@ -78,6 +79,7 @@ async def search_youtube_videos(query: str, max_results: int = 12, neuro_type: s
                     "channelTitle": s.get("channelTitle", ""),
                     "publishTime": s.get("publishedAt", ""),
                     "duration": _format_duration(dur),
+                    "durationSeconds": dur,
                 })
             print(f"[YouTube] Returning {len(results)} videos after filtering")
             return results[:max_results]

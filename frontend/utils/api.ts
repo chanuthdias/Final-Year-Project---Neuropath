@@ -173,6 +173,63 @@ export const api = {
     return await parseJsonResponse(response);
   },
 
+
+
+  // ===== LEARNING PATH =====
+  generateLearningPath: async (subjects: string[], comments: string): Promise<any> => {
+    const response = await fetch(`${API_URL}/learning-path/generate`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'include', body: JSON.stringify({ subjects, comments }),
+    });
+    return await parseJsonResponse(response);
+  },
+
+  getCurrentLearningPath: async (): Promise<any> => {
+    const response = await fetch(`${API_URL}/learning-path/current`, {
+      method: 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    });
+    return await parseJsonResponse(response);
+  },
+
+
+
+  getLessonProgress: async (lessonId: string): Promise<any> => {
+    const response = await fetch(`${API_URL}/learning-path/lesson-progress/${encodeURIComponent(lessonId)}`, {
+      method: 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    });
+    return await parseJsonResponse(response);
+  },
+
+  saveLessonProgress: async (lessonId: string, currentSeconds: number, durationSeconds: number, completed: boolean = false): Promise<any> => {
+    const response = await fetch(`${API_URL}/learning-path/lesson-progress/${encodeURIComponent(lessonId)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify({ currentSeconds, durationSeconds, completed }),
+    });
+    return await parseJsonResponse(response);
+  },
+
+  getLessonTranscript: async (payload: { lessonId: string; title: string; description?: string; channelTitle?: string; durationSeconds?: number; duration?: string; }): Promise<any> => {
+    const params = new URLSearchParams({
+      title: payload.title,
+      description: payload.description || '',
+      channel_title: payload.channelTitle || '',
+      duration_seconds: String(payload.durationSeconds || 0),
+      duration: payload.duration || '',
+    });
+    const response = await fetch(`${API_URL}/learning-path/lesson-transcript/${encodeURIComponent(payload.lessonId)}?${params.toString()}`, {
+      method: 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    });
+    return await parseJsonResponse(response);
+  },
+
+  generateLessonQuiz: async (payload: { lessonId: string; title: string; description?: string; durationSeconds?: number; transcript?: { time: string; text: string }[]; }): Promise<any> => {
+    const response = await fetch(`${API_URL}/learning-path/lesson-quiz`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    return await parseJsonResponse(response);
+  },
+
   // ===== STATS =====
   getDashboardStats: async (email: string): Promise<any> => {
     const response = await fetch(`${API_URL}/stats?email=${encodeURIComponent(email)}`, {

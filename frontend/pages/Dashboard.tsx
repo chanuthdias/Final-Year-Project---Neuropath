@@ -39,7 +39,7 @@ const ICON_MAP: any = { Video, Zap, Sun, Award };
 export const Dashboard: React.FC = () => {
   const {
     user, isTTSEnabled, theme, dashboardStats, fetchDashboardStats,
-    activeCourse, setScreen, resumeCourse, updateLearningPreferences,
+    activeCourse, setScreen, resumeCourse, updateLearningPreferences, generateLearningPathFromPreferences,
     achievements, triggerWeeklySummary, mood, optimalStudyTime,
     toggleInsightModal
   } = useStore();
@@ -51,6 +51,10 @@ export const Dashboard: React.FC = () => {
 
   useEffect(() => {
     fetchDashboardStats();
+    if (localStorage.getItem('neuroPath_openPathGenerator') === 'true') {
+      setShowSubjectModal(true);
+      localStorage.removeItem('neuroPath_openPathGenerator');
+    }
   }, []);
 
   const toggleCategory = (id: number) => {
@@ -59,11 +63,11 @@ export const Dashboard: React.FC = () => {
     );
   };
 
-  const handleStartPath = () => {
+  const handleStartPath = async () => {
     const selectedNames = SUBJECTS.filter(s => selectedCategoryIds.includes(s.id)).map(s => s.name);
     updateLearningPreferences(selectedNames, comments);
     setShowSubjectModal(false);
-    setScreen('my-lessons');
+    await generateLearningPathFromPreferences(selectedNames, comments);
   };
 
   const viewingSubject = SUBJECTS.find(s => s.id === viewingSubjectId);
@@ -211,7 +215,7 @@ export const Dashboard: React.FC = () => {
               <h2 className="text-2xl font-bold" style={{ color: theme.primaryText }}>Continue Learning</h2>
               <p className="text-sm font-medium" style={{ color: theme.secondaryText }}>Pick up where you left off</p>
             </div>
-            <Button variant="outline" onPress={() => resumeCourse(activeCourse.id)} className="!py-2 !px-4 text-sm whitespace-nowrap !rounded-lg w-full md:w-auto">Resume</Button>
+            <Button variant="outline" onPress={() => resumeCourse(activeCourse.id)} className="!py-2 !px-4 text-sm whitespace-nowrap !rounded-lg w-full md:w-auto">{activeCourse.progress >= 100 ? 'Start Again' : 'Start Now'}</Button>
           </div>
           <div className="flex gap-6 items-center cursor-pointer" onClick={() => resumeCourse(activeCourse.id)}>
             <div className="w-32 h-20 rounded-xl overflow-hidden shadow-sm shrink-0">

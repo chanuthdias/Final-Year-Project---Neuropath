@@ -45,10 +45,15 @@ export interface Lesson {
   channelTitle: string;
   publishTime: string;
   duration?: string;
+  durationSeconds?: number;
   isCompleted?: boolean;
   difficulty?: 'beginner' | 'intermediate' | 'advanced';
   institution?: string;
   year?: string;
+  reason?: string;
+  sourceType?: 'selected' | 'recommended';
+  selectedByUser?: boolean;
+  orderIndex?: number;
 }
 
 export interface ActiveCourse extends Lesson {
@@ -276,7 +281,9 @@ interface AppState {
 
   selectedSubjects: string[];
   extraLearningComments: string;
+  recommendedJourneys: { title: string; query: string; reason: string }[];
   updateLearningPreferences: (subjects: string[], comments: string) => void;
+  generateLearningPathFromPreferences: (subjects: string[], comments: string) => Promise<void>;
   activeCourse: ActiveCourse | null;
   startedCourses: ActiveCourse[];
   startCourse: (course: ActiveCourse) => void;
@@ -433,8 +440,14 @@ export const useStore = create<AppState>((set, get) => ({
     if (savedCourses) {
       try {
         const courses = JSON.parse(savedCourses);
-        set({ startedCourses: courses, activeCourse: courses[0] || null });
+        const sorted = [...courses].sort((a: any, b: any) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
+        const nextCourse = sorted.find((c: any) => (c.progress || 0) < 100) || sorted[0] || null;
+        set({ startedCourses: sorted, activeCourse: nextCourse });
       } catch (e) { }
+    }
+    const savedJourneys = localStorage.getItem('neuroPath_recommendedJourneys');
+    if (savedJourneys) {
+      try { set({ recommendedJourneys: JSON.parse(savedJourneys) }); } catch (e) { }
     }
     const savedPresets = localStorage.getItem('neuroPath_presets');
     if (savedPresets) {
@@ -966,7 +979,7 @@ export const useStore = create<AppState>((set, get) => ({
       user: null, currentScreen: 'login', answers: {}, googleAccessToken: null,
       currentQuestionIndex: 0, error: null, isLogoutModalOpen: false, questions: [],
       theme: THEMES.ADHD, activeCourse: null, startedCourses: [], selectedSubjects: [],
-      extraLearningComments: '', accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
+      extraLearningComments: '', recommendedJourneys: [], accessibilitySettings: DEFAULT_ACCESSIBILITY_SETTINGS,
       isFocusTimerRunning: false, focusTimeRemaining: 0, savedLessons: [], lessonNotes: {},
       videoProgress: {}, mood: null, bookmarks: [], videosSinceLastQuiz: 0, isPopQuizOpen: false,
       sessionLogs: [], overloadHistory: [], presets: [], isDictating: false, lastCompletionEvent: 0,
@@ -982,6 +995,7 @@ export const useStore = create<AppState>((set, get) => ({
     localStorage.removeItem('neuroPath_savedLessons');
     localStorage.removeItem('neuroPath_lessonNotes');
     localStorage.removeItem('neuroPath_startedCourses');
+    localStorage.removeItem('neuroPath_recommendedJourneys');
     localStorage.removeItem('neuroPath_videoProgress');
     localStorage.removeItem('neuroPath_sessions');
     localStorage.removeItem('neuroPath_vector');
@@ -1017,6 +1031,7 @@ export const useStore = create<AppState>((set, get) => ({
         isFocusTimerRunning: false,
         focusTimeRemaining: 0,
         savedLessons: [],
+        recommendedJourneys: [],
         lessonNotes: {},
         videoProgress: {},
         mood: null,
@@ -1046,6 +1061,7 @@ export const useStore = create<AppState>((set, get) => ({
       localStorage.removeItem('neuroPath_savedLessons');
       localStorage.removeItem('neuroPath_lessonNotes');
       localStorage.removeItem('neuroPath_startedCourses');
+      localStorage.removeItem('neuroPath_recommendedJourneys');
       localStorage.removeItem('neuroPath_videoProgress');
       localStorage.removeItem('neuroPath_completedVideoIds');
       localStorage.removeItem('neuroPath_sessions');
@@ -1115,31 +1131,64 @@ export const useStore = create<AppState>((set, get) => ({
   startedCourses: [],
   selectedSubjects: [],
   extraLearningComments: '',
+  recommendedJourneys: [],
   lessonSearchQuery: '',
   navigatedFromResume: false,
   acknowledgeResumeNavigation: () => set({ navigatedFromResume: false }),
   setLessonSearchQuery: (query) => set({ lessonSearchQuery: query }),
   updateLearningPreferences: (subjects, comments) => set({ selectedSubjects: subjects, extraLearningComments: comments }),
+  generateLearningPathFromPreferences: async (subjects, comments) => {
+    set({ selectedSubjects: subjects, extraLearningComments: comments, isLoading: true });
+    try {
+      const data = await api.generateLearningPath(subjects, comments);
+      const lessons = (data.lessons || []).map((lesson: any, index: number) => ({ ...lesson, orderIndex: lesson.orderIndex ?? index }));
+      const nextCourse = lessons.find((lesson: any) => (lesson.progress || 0) < 100) || lessons[0] || null;
+      localStorage.setItem('neuroPath_startedCourses', JSON.stringify(lessons));
+      localStorage.setItem('neuroPath_recommendedJourneys', JSON.stringify(data.recommendedJourneys || []));
+      set({
+        startedCourses: lessons,
+        activeCourse: nextCourse,
+        recommendedJourneys: data.recommendedJourneys || [],
+        selectedSubjects: data.selectedFocus || subjects,
+        extraLearningComments: comments,
+        currentScreen: 'learning-path',
+        isLoading: false,
+      });
+      get().showNotification('Learning path generated successfully', 'success');
+    } catch (err: any) {
+      set({ isLoading: false });
+      get().showNotification(err?.message || 'Failed to generate learning path', 'error');
+    }
+  },
   startCourse: (course) => set((state) => {
     const exists = state.startedCourses.find(c => c.id === course.id);
-    let newStartedCourses = exists ? [course, ...state.startedCourses.filter(c => c.id !== course.id)] : [course, ...state.startedCourses];
+    const merged = { ...course, orderIndex: course.orderIndex ?? state.startedCourses.length };
+    const newStartedCourses = exists
+      ? state.startedCourses.map(c => c.id === course.id ? { ...c, ...merged } : c).sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999))
+      : [...state.startedCourses, merged].sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
     localStorage.setItem('neuroPath_startedCourses', JSON.stringify(newStartedCourses));
     return {
-      activeCourse: course, startedCourses: newStartedCourses,
+      activeCourse: merged, startedCourses: newStartedCourses,
       dashboardStats: { ...state.dashboardStats, activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules }
     };
   }),
   addToPath: (course) => set((state) => {
     const exists = state.startedCourses.find(c => c.id === course.id);
-    let newStartedCourses = exists ? [course, ...state.startedCourses.filter(c => c.id !== course.id)] : [course, ...state.startedCourses];
+    const merged = { ...course, orderIndex: course.orderIndex ?? state.startedCourses.length };
+    const newStartedCourses = exists
+      ? state.startedCourses.map(c => c.id === course.id ? { ...c, ...merged } : c).sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999))
+      : [...state.startedCourses, merged].sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
     localStorage.setItem('neuroPath_startedCourses', JSON.stringify(newStartedCourses));
     return {
       startedCourses: newStartedCourses,
+      activeCourse: state.activeCourse || merged,
       dashboardStats: { ...state.dashboardStats, activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules }
     };
   }),
   resumeCourse: (courseId) => set((state) => {
-    const course = state.startedCourses.find(c => c.id === courseId);
+    const sorted = [...state.startedCourses].sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
+    const requested = sorted.find(c => c.id === courseId);
+    const course = requested && requested.progress >= 100 ? requested : (requested || sorted.find(c => c.progress < 100));
     return course ? { activeCourse: course, currentScreen: 'my-lessons', navigatedFromResume: true } : {};
   }),
   savedLessons: [],
@@ -1187,38 +1236,31 @@ export const useStore = create<AppState>((set, get) => ({
   })),
   completeLesson: (videoId) => set((state) => {
     state.adaptDifficulty('pass');
-    
-    // Track on backend for persistent storage
     if (state.user) {
-      const title = state.activeCourse?.title || '';
+      const title = state.startedCourses.find(c => c.id === videoId)?.title || state.activeCourse?.title || '';
       api.trackLessonCompletion(videoId, title).catch(console.error);
     }
-    
-    let updatedStarted = state.startedCourses.map(c => {
-      if (c.id === videoId) return { ...c, completedModules: Math.min(c.completedModules + 1, c.totalModules), progress: 100 };
-      return c;
-    });
-    let updatedActive = state.activeCourse?.id === videoId
-      ? { ...state.activeCourse, completedModules: Math.min(state.activeCourse.completedModules + 1, state.activeCourse.totalModules), progress: 100 }
-      : state.activeCourse;
-    state.showNotification("Lesson marked as complete! +1 to Daily Goal", "success");
+    const updatedStarted = state.startedCourses
+      .map(c => c.id === videoId ? { ...c, completedModules: c.totalModules, progress: 100, isCompleted: true } : c)
+      .sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
+    const nextCourse = updatedStarted.find(c => (c.progress || 0) < 100) || null;
+    localStorage.setItem('neuroPath_startedCourses', JSON.stringify(updatedStarted));
+    state.showNotification(nextCourse ? 'Lesson completed. Next lesson is ready.' : 'Lesson marked as complete! +1 to Daily Goal', 'success');
     const newDaily = state.dashboardStats.dailyGoalCurrent + 1;
     if (newDaily === state.dashboardStats.dailyGoalTarget) {
-      setTimeout(() => state.showNotification("🎉 Daily Goal Reached!", "success"), 1000);
+      setTimeout(() => state.showNotification('🎉 Daily Goal Reached!', 'success'), 1000);
     }
     state.triggerConfetti();
-    const newVideoCount = state.videosSinceLastQuiz + 1;
-    const triggerQuiz = newVideoCount >= 3;
     return {
       startedCourses: updatedStarted,
-      activeCourse: updatedActive,
+      activeCourse: nextCourse,
       dashboardStats: {
         ...state.dashboardStats,
         completedTasks: state.dashboardStats.completedTasks + 1,
         dailyGoalCurrent: newDaily
       },
-      videosSinceLastQuiz: triggerQuiz ? 3 : newVideoCount,
-      isPopQuizOpen: triggerQuiz,
+      videosSinceLastQuiz: state.videosSinceLastQuiz,
+      isPopQuizOpen: false,
       lastCompletionEvent: Date.now()
     };
   }),

@@ -20,7 +20,7 @@ export const MyLessons: React.FC = () => {
       addToPath, activeCourse, startedCourses, selectedSubjects, extraLearningComments,
       navigatedFromResume, acknowledgeResumeNavigation, showNotification, isOffline,
       savedLessons, toggleSavedLesson, lessonNotes, updateLessonNote, completeLesson,
-      rateLesson, theme, accessibilitySettings, user,
+      rateLesson, theme, accessibilitySettings, user, updateVideoProgress, videoProgress,
       trackVideoSelection, pathVector, bookmarks, toggleBookmark, currentScreen,
       isPopQuizOpen, struggleDetected, struggleType
    } = useStore();
@@ -46,15 +46,62 @@ export const MyLessons: React.FC = () => {
 
    // Transcript State
    const [transcriptData, setTranscriptData] = useState<{ time: string, text: string }[]>([]);
+   const [resumeSeconds, setResumeSeconds] = useState(0);
+   const [videoDurationSeconds, setVideoDurationSeconds] = useState(0);
+   const [quizOpen, setQuizOpen] = useState(false);
 
    const messagesEndRef = useRef<HTMLDivElement>(null);
    const iframeRef = useRef<HTMLIFrameElement>(null);
+   const playerRef = useRef<any>(null);
+   const syncIntervalRef = useRef<number | null>(null);
+   const completionHandledRef = useRef(false);
+
+   const parseDurationToSeconds = (duration?: string, fallback?: number) => {
+      if (fallback && fallback > 0) return fallback;
+      if (!duration) return 0;
+      const parts = duration.split(':').map(Number);
+      if (parts.some(Number.isNaN)) return 0;
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      if (parts.length === 1) return parts[0];
+      return 0;
+   };
+
+   const savePlaybackProgress = async (completed = false) => {
+      if (!selectedVideo) return;
+      const current = Math.floor(playerRef.current?.getCurrentTime?.() || resumeSeconds || 0);
+      const duration = Math.floor(playerRef.current?.getDuration?.() || videoDurationSeconds || parseDurationToSeconds(selectedVideo.duration, selectedVideo.durationSeconds));
+      updateVideoProgress(selectedVideo.id, current);
+      setResumeSeconds(current);
+      if (!isOffline) {
+         try {
+            await api.saveLessonProgress(selectedVideo.id, current, duration, completed);
+         } catch (err) {
+            console.error('Failed to save lesson progress', err);
+         }
+      }
+   };
+
+   const seekToSeconds = (seconds: number) => {
+      const target = Math.max(0, seconds || 0);
+      if (playerRef.current?.seekTo) {
+         playerRef.current.seekTo(target, true);
+         setResumeSeconds(target);
+      }
+   };
+
+   const timeTextToSeconds = (time: string) => {
+      const parts = time.split(':').map(Number);
+      if (parts.some(Number.isNaN)) return 0;
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      return parts[0] || 0;
+   };
 
    // Struggle Detection -> Auto Pause
    useEffect(() => {
       if (struggleDetected && selectedVideo) {
-         // Attempt to pause video using postMessage to YouTube IFrame
-         iframeRef.current?.contentWindow?.postMessage('{"event":"command","func":"pauseVideo","args":""}', '*');
+         playerRef.current?.pauseVideo?.();
       }
    }, [struggleDetected, selectedVideo]);
 
@@ -65,15 +112,10 @@ export const MyLessons: React.FC = () => {
          const type = e.detail?.type;
 
          if (type === 'rewind') {
-            // Without the full YT Player API object, we can't reliably get current time to subtract 30s.
-            // However, we can simulate a "restart" or handle it if we had the player instance.
-            // For this implementation, we'll try a generic seek command to 0 if "rewind" implies start over in this limited context, 
-            // OR simpler: just acknowledge we received it.
-            // If we wanted to restart:
-            // iframeRef.current?.contentWindow?.postMessage('{"event":"command","func":"seekTo","args":[0, true]}', '*');
-
-            // Better UX for demo: notify user
-            showNotification("Rewind command received (Mock)", "info");
+            const current = Math.floor(playerRef.current?.getCurrentTime?.() || 0);
+            const next = Math.max(0, current - 30);
+            seekToSeconds(next);
+            showNotification("Rewound by 30 seconds", "info");
          }
 
          if (type === 'next-video') {
@@ -155,40 +197,148 @@ export const MyLessons: React.FC = () => {
    }, [lessonSearchQuery, selectedSubjects, extraLearningComments, navigatedFromResume, isOffline, currentScreen]);
 
    useEffect(() => {
-      if (selectedVideo && !isOffline) {
+      const loadLessonContext = async () => {
+         if (!selectedVideo) return;
          fetchRelatedVideos(selectedVideo);
-         // Initial AI Message for context
          setAiMessages([{
             role: 'model',
             text: `I'm ready to help you with **"${selectedVideo.title}"**. You can ask me to summarize it, quiz you, or explain complex terms.`
          }]);
 
-         // Simulate Transcript Generation (Mock)
-         generateMockTranscript(selectedVideo);
-      }
+         const localResume = videoProgress[selectedVideo.id] || 0;
+         let backendResume = 0;
+         let backendDuration = parseDurationToSeconds(selectedVideo.duration, selectedVideo.durationSeconds);
+
+         if (!isOffline) {
+            try {
+               const progress = await api.getLessonProgress(selectedVideo.id);
+               backendResume = progress?.currentSeconds || 0;
+               backendDuration = progress?.durationSeconds || backendDuration;
+            } catch (err) {
+               console.error('Failed to load lesson progress', err);
+            }
+
+            try {
+               const transcript = await api.getLessonTranscript({
+                  lessonId: selectedVideo.id,
+                  title: selectedVideo.title,
+                  description: selectedVideo.description,
+                  channelTitle: selectedVideo.channelTitle,
+                  durationSeconds: backendDuration || selectedVideo.durationSeconds || 0,
+                  duration: selectedVideo.duration,
+               });
+               setTranscriptData(transcript?.segments || []);
+               if (transcript?.durationSeconds) setVideoDurationSeconds(transcript.durationSeconds);
+            } catch (err) {
+               console.error('Failed to load transcript', err);
+               setTranscriptData([]);
+            }
+         } else {
+            setTranscriptData([]);
+         }
+
+         const resolvedResume = Math.max(localResume, backendResume);
+         setResumeSeconds(resolvedResume);
+         updateVideoProgress(selectedVideo.id, resolvedResume);
+         setVideoDurationSeconds(backendDuration);
+      };
+
+      completionHandledRef.current = false;
+      setQuizOpen(false);
+      loadLessonContext();
    }, [selectedVideo, isOffline]);
 
    useEffect(() => {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
    }, [aiMessages]);
 
-
-   const generateMockTranscript = (video: Lesson) => {
-      // Mock transcript generator based on description
-      const descLines = video.description.split('.').filter(l => l.trim().length > 5);
-      const mock = descLines.map((line, i) => ({
-         time: `${Math.floor(i / 60)}:${(i * 10 % 60).toString().padStart(2, '0')}`,
-         text: line.trim() + "."
-      }));
-      // Add some filler if description is short
-      if (mock.length < 5) {
-         mock.push({ time: "1:00", text: "In this video, we will explore the core concepts in detail." });
-         mock.push({ time: "2:30", text: "Notice how this example illustrates the fundamental principle." });
-         mock.push({ time: "4:00", text: "To summarize, these are the key takeaways you should remember." });
+   useEffect(() => {
+      const existing = document.getElementById('youtube-iframe-api');
+      if (!existing) {
+         const script = document.createElement('script');
+         script.id = 'youtube-iframe-api';
+         script.src = 'https://www.youtube.com/iframe_api';
+         document.body.appendChild(script);
       }
-      setTranscriptData(mock);
-   };
+   }, []);
 
+   useEffect(() => {
+      if (!selectedVideo || !iframeRef.current) return;
+
+      const createPlayer = () => {
+         const YT = (window as any).YT;
+         if (!YT?.Player || !iframeRef.current) return;
+         if (playerRef.current?.destroy) {
+            playerRef.current.destroy();
+         }
+         playerRef.current = new YT.Player(iframeRef.current, {
+            videoId: selectedVideo.id,
+            playerVars: {
+               autoplay: 0,
+               modestbranding: 1,
+               rel: 0,
+               enablejsapi: 1,
+               mute: accessibilitySettings.muteSounds ? 1 : 0,
+               start: Math.max(0, resumeSeconds),
+            },
+            events: {
+               onReady: (event: any) => {
+                  const duration = Math.floor(event.target.getDuration?.() || 0);
+                  if (duration > 0) setVideoDurationSeconds(duration);
+                  if (resumeSeconds > 5 && resumeSeconds < Math.max(duration - 5, resumeSeconds + 1)) {
+                     event.target.seekTo(resumeSeconds, true);
+                  }
+               },
+               onStateChange: (event: any) => {
+                  const YTState = (window as any).YT?.PlayerState;
+                  if (!YTState) return;
+
+                  if (event.data === YTState.PLAYING) {
+                     if (syncIntervalRef.current) window.clearInterval(syncIntervalRef.current);
+                     syncIntervalRef.current = window.setInterval(() => {
+                        savePlaybackProgress(false);
+                     }, 5000);
+                  }
+
+                  if (event.data === YTState.PAUSED || event.data === YTState.BUFFERING) {
+                     if (syncIntervalRef.current) window.clearInterval(syncIntervalRef.current);
+                     syncIntervalRef.current = null;
+                     savePlaybackProgress(false);
+                  }
+
+                  if (event.data === YTState.ENDED && !completionHandledRef.current) {
+                     completionHandledRef.current = true;
+                     if (syncIntervalRef.current) window.clearInterval(syncIntervalRef.current);
+                     syncIntervalRef.current = null;
+                     savePlaybackProgress(true);
+                     if (!isCompleted) completeLesson(selectedVideo.id);
+                     setQuizOpen(true);
+                  }
+               }
+            }
+         });
+      };
+
+      if ((window as any).YT?.Player) {
+         createPlayer();
+      } else {
+         const previousReady = (window as any).onYouTubeIframeAPIReady;
+         (window as any).onYouTubeIframeAPIReady = () => {
+            previousReady?.();
+            createPlayer();
+         };
+      }
+
+      return () => {
+         if (syncIntervalRef.current) window.clearInterval(syncIntervalRef.current);
+         syncIntervalRef.current = null;
+         savePlaybackProgress(false);
+         if (playerRef.current?.destroy) {
+            playerRef.current.destroy();
+            playerRef.current = null;
+         }
+      };
+   }, [selectedVideo?.id, accessibilitySettings.muteSounds]);
    // --- API Calls ---
    const fetchRelatedVideos = async (video: Lesson) => {
       setIsRelatedLoading(true);
@@ -335,7 +485,8 @@ export const MyLessons: React.FC = () => {
 
    // --- Render Helpers ---
    const isSaved = selectedVideo && savedLessons.some(l => l.id === selectedVideo.id);
-   const isCompleted = selectedVideo && activeCourse?.id === selectedVideo.id && activeCourse.progress === 100;
+   const selectedCourse = selectedVideo ? startedCourses.find(c => c.id === selectedVideo.id) : null;
+   const isCompleted = !!selectedCourse && (selectedCourse.progress || 0) >= 100;
 
    // Fake duration for demo
    const getDuration = (id: string) => {
@@ -361,8 +512,6 @@ export const MyLessons: React.FC = () => {
    if (!selectedVideo) {
       return (
          <DashboardLayout>
-            {isPopQuizOpen && <PopQuizModal topic="General Knowledge" />}
-
             <div className="max-w-7xl mx-auto w-full">
                {/* Search Header */}
                <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-8">
@@ -407,7 +556,7 @@ export const MyLessons: React.FC = () => {
                {activeCourse && !isLoading && !showBookmarksOnly && currentScreen !== 'saved-lessons' && (
                   <div className="mb-10 bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl p-6 text-white shadow-lg flex justify-between items-center relative overflow-hidden">
                      <div className="relative z-10">
-                        <div className="text-blue-200 text-sm font-bold uppercase tracking-wider mb-1">Continue Learning</div>
+                        <div className="text-blue-200 text-sm font-bold uppercase tracking-wider mb-1">Next Lesson</div>
                         <h2 className="text-2xl font-bold mb-2">{activeCourse.title}</h2>
                         <div className="flex items-center gap-4 text-sm">
                            <span className="bg-white/20 px-2 py-1 rounded">Module {activeCourse.completedModules + 1}</span>
@@ -415,9 +564,9 @@ export const MyLessons: React.FC = () => {
                         </div>
                      </div>
                      <Button onPress={() => {
-                        const v: Lesson = { ...activeCourse, description: "Resume...", publishTime: new Date().toISOString() };
+                        const v: Lesson = { ...activeCourse, description: activeCourse.description || 'Resume...', publishTime: activeCourse.publishTime || new Date().toISOString() };
                         setSelectedVideo(v);
-                     }} className="!bg-white !text-blue-700 relative z-10">Resume</Button>
+                     }} className="!bg-white !text-blue-700 relative z-10">Start Now</Button>
                      <div className="absolute right-0 top-0 h-full w-1/3 bg-white/5 skew-x-12"></div>
                   </div>
                )}
@@ -541,12 +690,19 @@ export const MyLessons: React.FC = () => {
       <div className={`fixed inset-0 bg-[#f8fafc] z-[100] flex flex-col ${isFocusMode ? 'bg-black' : ''} transition-colors duration-500`}>
 
          {/* Render Quiz Modal if triggered */}
-         {isPopQuizOpen && selectedVideo && <PopQuizModal topic={selectedVideo.title} />}
+         {quizOpen && selectedVideo && <PopQuizModal
+            lessonId={selectedVideo.id}
+            topic={selectedVideo.title}
+            description={selectedVideo.description}
+            durationSeconds={videoDurationSeconds || parseDurationToSeconds(selectedVideo.duration, selectedVideo.durationSeconds)}
+            transcript={transcriptData}
+            onClose={() => setQuizOpen(false)}
+         /> }
 
          {/* Header (Hidden in Focus Mode) */}
          {!isFocusMode && (
             <div className="bg-white border-b px-4 py-3 flex justify-between items-center shadow-sm shrink-0">
-               <button onClick={() => setSelectedVideo(null)} className="flex items-center gap-2 text-gray-600 hover:text-black" aria-label="Back to Library">
+               <button onClick={() => { savePlaybackProgress(false); setSelectedVideo(null); }} className="flex items-center gap-2 text-gray-600 hover:text-black" aria-label="Back to Library">
                   <ArrowLeft className="w-5 h-5" /> <span className="font-bold">Back to {currentScreen === 'saved-lessons' ? 'Saved Lessons' : 'Library'}</span>
                </button>
                <div className="font-bold text-lg truncate max-w-md">{selectedVideo.title}</div>
@@ -564,15 +720,7 @@ export const MyLessons: React.FC = () => {
             {/* Left Column: Video Player */}
             <div className={`flex-1 flex flex-col ${isFocusMode ? 'justify-center bg-black' : 'bg-gray-100 p-4 lg:p-6'} overflow-y-auto`}>
                <div className={`relative w-full ${isFocusMode ? 'h-full max-h-screen' : 'aspect-video bg-black rounded-xl shadow-lg overflow-hidden'}`}>
-                  <iframe
-                     ref={iframeRef}
-                     className="w-full h-full"
-                     src={`https://www.youtube.com/embed/${selectedVideo.id}?enablejsapi=1${accessibilitySettings.muteSounds ? '&mute=1' : ''}`}
-                     title="YouTube video player"
-                     frameBorder="0"
-                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                     allowFullScreen
-                  ></iframe>
+                  <div ref={iframeRef as any} className="w-full h-full" />
 
                   {/* Focus Mode Exit Overlay */}
                   {isFocusMode && (
@@ -592,7 +740,7 @@ export const MyLessons: React.FC = () => {
                      <div className="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm">
                         <div className="flex gap-2">
                            <Button
-                              onPress={() => completeLesson(selectedVideo.id)}
+                              onPress={() => { savePlaybackProgress(true); completeLesson(selectedVideo.id); setQuizOpen(true); }}
                               variant={isCompleted ? 'primary' : 'outline'}
                               className={`!py-2 !px-4 gap-2 ${isCompleted ? '!bg-green-500 !border-green-500' : ''}`}
                            >
@@ -614,6 +762,12 @@ export const MyLessons: React.FC = () => {
                               </button>
                            ))}
                         </div>
+                     </div>
+
+                     <div className="bg-amber-50 border border-amber-100 p-3 rounded-lg text-sm text-amber-800 flex items-center gap-2">
+                        <Clock className="w-4 h-4" />
+                        <span className="font-bold">Resume:</span>
+                        {resumeSeconds > 0 ? `Continue from ${Math.floor(resumeSeconds / 60)}m ${resumeSeconds % 60}s.` : 'This lesson has not been started yet.'}
                      </div>
 
                      {/* Speed Recommendation */}
@@ -720,14 +874,14 @@ export const MyLessons: React.FC = () => {
                         <div className="h-full flex flex-col">
                            <h3 className="text-sm font-bold text-gray-700 mb-2 flex justify-between items-center">
                               <span>Transcript</span>
-                              <span className="text-[10px] text-gray-400 font-normal">Auto-generated</span>
+                              <span className="text-[10px] text-gray-400 font-normal">AI-timestamped to video length</span>
                            </h3>
                            <div className="flex-1 overflow-y-auto space-y-2 pr-2">
                               {transcriptData.map((line, idx) => (
-                                 <div key={idx} className="flex gap-3 p-2 hover:bg-white rounded-lg cursor-pointer group transition-colors">
+                                 <button key={idx} onClick={() => seekToSeconds(timeTextToSeconds(line.time))} className="w-full text-left flex gap-3 p-2 hover:bg-white rounded-lg cursor-pointer group transition-colors">
                                     <span className="text-xs text-blue-500 font-mono mt-0.5">{line.time}</span>
                                     <p className="text-sm text-gray-700 leading-snug group-hover:text-black">{line.text}</p>
-                                 </div>
+                                 </button>
                               ))}
                               {transcriptData.length === 0 && (
                                  <div className="text-center py-10 text-gray-400 text-sm">
