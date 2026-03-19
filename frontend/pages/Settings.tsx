@@ -107,10 +107,10 @@ export const Settings: React.FC = () => {
 
     return (
         <DashboardLayout hideHeader>
-            <div className="h-full flex flex-col bg-[#f3f4f6]">
+            <div className="min-h-screen flex flex-col bg-[#f3f4f6]" style={{ minHeight: '100vh' }}>
 
-                {/* Header */}
-                <div className="bg-[#007bff] text-white p-4 shadow-md flex justify-between items-center z-10">
+                {/* Header — sticky so it's always accessible */}
+                <div className="bg-[#007bff] text-white p-4 shadow-md flex justify-between items-center z-20 sticky top-0">
                     <div className="flex items-center gap-3">
                         <Zap className="w-6 h-6 fill-yellow-400 text-yellow-400" />
                         <div>
@@ -132,8 +132,8 @@ export const Settings: React.FC = () => {
                     </div>
                 </div>
 
-                {/* Content Scroll Area */}
-                <div className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+                {/* Content Scroll Area — always scrollable regardless of zoom */}
+                <div className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8" style={{ maxHeight: 'calc(100vh - 72px)', overflowY: 'auto' }}>
 
                     <div className="max-w-4xl mx-auto space-y-8">
 

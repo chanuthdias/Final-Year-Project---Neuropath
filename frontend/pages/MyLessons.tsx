@@ -194,29 +194,7 @@ export const MyLessons: React.FC = () => {
       setIsRelatedLoading(true);
       try {
          const searchTerm = `${video.channelTitle} ${video.title.split(' ').slice(0, 3).join(' ')} tutorial`;
-         let results = [];
-         if (googleAccessToken) {
-            const q = encodeURIComponent(searchTerm);
-            const response = await fetch(
-               `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=6&q=${q}&type=video`,
-               { headers: { 'Authorization': `Bearer ${googleAccessToken}`, 'Accept': 'application/json' } }
-            );
-            if (response.ok) {
-               const data = await response.json();
-               results = (data.items || []).map((item: any) => ({
-                  id: item.id.videoId,
-                  title: item.snippet.title,
-                  description: item.snippet.description,
-                  thumbnail: item.snippet.thumbnails.medium?.url,
-                  channelTitle: item.snippet.channelTitle,
-                  publishTime: item.snippet.publishTime
-               }));
-            } else {
-               results = await api.searchYouTube(searchTerm);
-            }
-         } else {
-            results = await api.searchYouTube(searchTerm);
-         }
+         const results = await api.searchYouTube(searchTerm, user?.neuroType || undefined);
          setRelatedVideos(results.filter((v: Lesson) => v.id !== video.id));
       } catch (err) {
          console.error("Failed to fetch related", err);
@@ -225,41 +203,29 @@ export const MyLessons: React.FC = () => {
       }
    };
 
+   // Educational content resources from Wikipedia, OpenStax, MIT, arXiv, OER
+   const [educationalResources, setEducationalResources] = useState<any>(null);
+
    const handleSearchInternal = async (searchQuery: string) => {
       if (!searchQuery.trim() || isOffline) return;
       setIsLoading(true);
       setSearchError(null);
       if (!activeCourse) setSelectedVideo(null);
       try {
-         let results = [];
-         if (googleAccessToken) {
-            const q = encodeURIComponent(`${searchQuery}`);
-            const response = await fetch(
-               `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=12&q=${q}&type=video`,
-               { headers: { 'Authorization': `Bearer ${googleAccessToken}`, 'Accept': 'application/json' } }
-            );
-            if (!response.ok) {
-               results = await api.searchYouTube(searchQuery);
-            } else {
-               const data = await response.json();
-               results = (data.items || []).map((item: any) => ({
-                  id: item.id.videoId,
-                  title: item.snippet.title,
-                  description: item.snippet.description,
-                  thumbnail: item.snippet.thumbnails.high?.url || item.snippet.thumbnails.medium?.url,
-                  channelTitle: item.snippet.channelTitle,
-                  publishTime: item.snippet.publishTime
-               }));
-            }
-         } else {
-            results = await api.searchYouTube(searchQuery);
+         // Fetch YouTube videos AND educational content in parallel
+         const [ytResults, contentResults] = await Promise.all([
+            api.searchYouTube(searchQuery, user?.neuroType || undefined).catch(() => []),
+            api.searchContent(searchQuery, undefined, 3).catch(() => null),
+         ]);
+         if ((!ytResults || ytResults.length === 0) && !contentResults) {
+            setSearchError("No videos found for that topic — try a different search!");
          }
-         if (!results || results.length === 0) setSearchError("No videos found.");
-         setVideos(results);
+         setVideos(ytResults || []);
+         setEducationalResources(contentResults?.results || null);
          setSelectedVideo(null);
       } catch (error) {
-         setSearchError("Connection issue.");
-         showNotification("Failed to load videos", "error");
+         setSearchError("We're having trouble finding content right now — try a different topic!");
+         showNotification("Search is temporarily unavailable", "info");
       } finally {
          setIsLoading(false);
       }
@@ -504,6 +470,65 @@ export const MyLessons: React.FC = () => {
                            </div>
                         )
                      })}
+                  </div>
+               )}
+
+               {/* Educational Resources from Wikipedia, OpenStax, MIT OCW, arXiv, OER */}
+               {educationalResources && !selectedVideo && (
+                  <div className="mt-10">
+                     <h2 className="text-2xl font-bold text-gray-900 mb-6">📚 Educational Resources</h2>
+                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {/* Wikipedia */}
+                        {(educationalResources.wikipedia || []).map((item: any) => (
+                           <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-lg transition-all p-4 flex flex-col gap-2 group">
+                              <div className="flex items-center gap-2 mb-1">
+                                 <span className="bg-blue-100 text-blue-700 text-[10px] font-bold px-2 py-0.5 rounded-full">Wikipedia</span>
+                              </div>
+                              <h3 className="font-bold text-gray-900 line-clamp-2 group-hover:text-blue-600">{item.title}</h3>
+                              <p className="text-xs text-gray-500 line-clamp-3">{item.description}</p>
+                           </a>
+                        ))}
+                        {/* OpenStax */}
+                        {(educationalResources.openstax || []).map((item: any) => (
+                           <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-lg transition-all p-4 flex flex-col gap-2 group">
+                              <div className="flex items-center gap-2 mb-1">
+                                 <span className="bg-orange-100 text-orange-700 text-[10px] font-bold px-2 py-0.5 rounded-full">OpenStax</span>
+                              </div>
+                              <h3 className="font-bold text-gray-900 line-clamp-2 group-hover:text-orange-600">{item.title}</h3>
+                              <p className="text-xs text-gray-500 line-clamp-3">{item.description}</p>
+                           </a>
+                        ))}
+                        {/* MIT OCW */}
+                        {(educationalResources.mit_ocw || []).map((item: any) => (
+                           <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-lg transition-all p-4 flex flex-col gap-2 group">
+                              <div className="flex items-center gap-2 mb-1">
+                                 <span className="bg-red-100 text-red-700 text-[10px] font-bold px-2 py-0.5 rounded-full">MIT OCW</span>
+                              </div>
+                              <h3 className="font-bold text-gray-900 line-clamp-2 group-hover:text-red-600">{item.title}</h3>
+                              <p className="text-xs text-gray-500 line-clamp-3">{item.description}</p>
+                           </a>
+                        ))}
+                        {/* arXiv */}
+                        {(educationalResources.arxiv || []).map((item: any) => (
+                           <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-lg transition-all p-4 flex flex-col gap-2 group">
+                              <div className="flex items-center gap-2 mb-1">
+                                 <span className="bg-green-100 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full">arXiv</span>
+                              </div>
+                              <h3 className="font-bold text-gray-900 line-clamp-2 group-hover:text-green-600">{item.title}</h3>
+                              <p className="text-xs text-gray-500 line-clamp-3">{item.description}</p>
+                           </a>
+                        ))}
+                        {/* OER Commons */}
+                        {(educationalResources.oer_commons || []).map((item: any) => (
+                           <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-lg transition-all p-4 flex flex-col gap-2 group">
+                              <div className="flex items-center gap-2 mb-1">
+                                 <span className="bg-purple-100 text-purple-700 text-[10px] font-bold px-2 py-0.5 rounded-full">OER Commons</span>
+                              </div>
+                              <h3 className="font-bold text-gray-900 line-clamp-2 group-hover:text-purple-600">{item.title}</h3>
+                              <p className="text-xs text-gray-500 line-clamp-3">{item.description}</p>
+                           </a>
+                        ))}
+                     </div>
                   </div>
                )}
             </div>

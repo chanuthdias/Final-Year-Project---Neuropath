@@ -2,12 +2,9 @@
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { Button } from '../components/UI';
-import { Brain, Volume2, VolumeX, ArrowRight, ArrowLeft, RefreshCcw, AlertCircle } from 'lucide-react';
+import { Brain, Volume2, VolumeX, ArrowRight, ArrowLeft, RefreshCcw, AlertCircle, Coffee, X } from 'lucide-react';
 import { speak } from '../utils/speech';
-import { api } from '@/utils/api';
-// import { MicroBreak } from '../components/MicroBreak';
-
-const API_URL = '/api';
+import { api } from '../utils/api';
 
 export const Quiz: React.FC = () => {
   const {
@@ -27,22 +24,19 @@ export const Quiz: React.FC = () => {
     initializePreferences
   } = useStore();
 
-  const [showBreak, setShowBreak] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showBreakPrompt, setShowBreakPrompt] = useState(false);
 
-  // 1. Check if user is already "Registered/Onboarded"
+  // Skip quiz if already onboarded
   useEffect(() => {
-    // If user has a specific neuroType (not General default) or has pathVector defined
-    // decrypting neuroType happens in store, so if it's set to something specific, skip quiz.
     if (user && user.neuroType && user.neuroType !== 'General') {
-      // Double check pathVector just in case 'General' was the result of a quiz
       if (user.pathVector) {
         setScreen('dashboard');
       }
     }
   }, [user, setScreen]);
 
-  // Fetch questions on mount
+  // Fetch random 30 questions from MongoDB Cloud on mount
   useEffect(() => {
     fetchQuestions();
   }, []);
@@ -50,20 +44,19 @@ export const Quiz: React.FC = () => {
   const question = questions[currentQuestionIndex];
   const totalQuestions = questions.length;
   const progressPct = totalQuestions > 0 ? Math.round(((currentQuestionIndex) / totalQuestions) * 100) : 0;
-
   const isAnswered = question ? answers[question.id] !== undefined : false;
 
-  // Trigger TTS on question change
+  // TTS on question change
   useEffect(() => {
-    if (!showBreak && question) {
+    if (!showBreakPrompt && question) {
       const timer = setTimeout(() => {
-        speak(`Question ${question.id}. ${question.text}. Options are: ${question.options.join(', ')}`, isTTSEnabled);
+        speak(`Question ${currentQuestionIndex + 1}. ${question.text}. Options are: ${question.options.join(', ')}`, isTTSEnabled);
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [currentQuestionIndex, isTTSEnabled, showBreak, question]);
+  }, [currentQuestionIndex, isTTSEnabled, showBreakPrompt, question]);
 
-  // Handle Submission
+  // Final submission — scores computed via ML on backend, shown ONLY on Results screen
   const handleSubmit = async () => {
     const answerArray = questions.map((q) => answers[q.id]);
 
@@ -77,38 +70,52 @@ export const Quiz: React.FC = () => {
 
     try {
       const data = await api.submitQuiz(answerArray);
-
       console.log('Generated PathVector:', data.pathVector);
 
       try {
         await initializePreferences();
       } catch (innerErr: any) {
         console.error('initializePreferences failed:', innerErr);
-        alert(innerErr?.message || 'Preferences initialization failed');
       }
 
       setScreen('results');
     } catch (err: any) {
       console.error('Quiz submission failed:', err);
       alert(err.message || 'Failed to generate path – please try again.');
+      setIsSubmitting(false);
     }
   };
 
-  // Handle Next Logic (including breaks)
+  // Handle Next — ask for break after Q10 and Q20
   const handleNext = () => {
     if (!isAnswered) return;
 
-    // Break triggers after Q7 and Q14 (indices 6 and 13)
-    if ((currentQuestionIndex === 6 || currentQuestionIndex === 13) && !showBreak) {
-      setShowBreak(true);
+    // Break prompt after question 10 and 20 (indices 9 and 19)
+    if ((currentQuestionIndex === 9 || currentQuestionIndex === 19) && !showBreakPrompt) {
+      setShowBreakPrompt(true);
       return;
     }
 
     if (currentQuestionIndex < totalQuestions - 1) {
       nextQuestion();
     } else {
-      // Last question - Submit
       handleSubmit();
+    }
+  };
+
+  const handleBreakResponse = (takeBreak: boolean) => {
+    setShowBreakPrompt(false);
+    if (takeBreak) {
+      // Show a 15-second countdown then continue
+      speak("Take a short break. Breathe in... and breathe out. Continue when you're ready.", isTTSEnabled);
+      // Don't auto-advance — user clicks Next again when ready
+    } else {
+      // Continue immediately
+      if (currentQuestionIndex < totalQuestions - 1) {
+        nextQuestion();
+      } else {
+        handleSubmit();
+      }
     }
   };
 
@@ -117,11 +124,44 @@ export const Quiz: React.FC = () => {
     setAnswer(question.id, idx);
   };
 
-  // if (showBreak) {
-  //   return <MicroBreak onComplete={() => setShowBreak(false)} />;
-  // }
+  // ===== Break Prompt Overlay =====
+  if (showBreakPrompt) {
+    return (
+      <div className="min-h-screen bg-gray-200 flex flex-col items-center justify-center p-4">
+        <div className="bg-white p-10 rounded-[30px] shadow-xl text-center max-w-md w-full animate-in fade-in zoom-in duration-300">
+          <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
+            <Coffee className="w-10 h-10 text-[#007bff]" />
+          </div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-3">Take a Break?</h2>
+          <p className="text-gray-500 mb-2">
+            You've completed {currentQuestionIndex + 1} of {totalQuestions} questions.
+          </p>
+          <p className="text-gray-400 text-sm mb-8">
+            A short break can help you stay focused and give more accurate answers.
+          </p>
+          <div className="flex flex-col gap-3">
+            <Button
+              onPress={() => handleBreakResponse(true)}
+              fullWidth
+              className="!bg-[#007bff] !text-white !py-4 !text-lg !rounded-2xl"
+            >
+              <Coffee className="w-5 h-5 mr-2" /> Yes, I'll take a short break
+            </Button>
+            <Button
+              onPress={() => handleBreakResponse(false)}
+              variant="outline"
+              fullWidth
+              className="!py-4 !text-lg !rounded-2xl"
+            >
+              No thanks, continue <ArrowRight className="w-5 h-5 ml-2" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-  // Error State
+  // ===== Error State =====
   if (error) {
     return (
       <div className="min-h-screen bg-gray-200 flex flex-col items-center justify-center p-4">
@@ -137,7 +177,7 @@ export const Quiz: React.FC = () => {
     );
   }
 
-  // Loading State
+  // ===== Loading State =====
   if (isLoading || !question || isSubmitting) {
     return (
       <div className="min-h-screen bg-gray-200 flex flex-col items-center justify-center">
@@ -151,6 +191,7 @@ export const Quiz: React.FC = () => {
     );
   }
 
+  // ===== Main Quiz UI (ORIGINAL DESIGN) =====
   return (
     <div className="min-h-screen bg-gray-200 flex flex-col items-center py-8 px-4 relative">
 
@@ -176,7 +217,6 @@ export const Quiz: React.FC = () => {
             {isTTSEnabled ? <Volume2 className="text-[#007bff]" /> : <VolumeX className="text-gray-400" />}
           </Button>
           <div className="text-[#f59e0b]">
-            {/* Hourglass Icon */}
             <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
               <path d="M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4z" />
             </svg>
@@ -230,7 +270,7 @@ export const Quiz: React.FC = () => {
         <div className="flex flex-col gap-4">
           {question.options.map((opt, idx) => {
             const isSelected = answers[question.id] === idx;
-            const letter = String.fromCharCode(65 + idx); // A, B, C, D
+            const letter = String.fromCharCode(65 + idx);
 
             return (
               <div

@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
     youtube_api_key: str | None = Field(default=None, alias="YOUTUBE_API_KEY")
 
+    # Alternative AI providers
+    hf_api_key: str | None = Field(default=None, alias="HF_API_KEY")
+    groq_api_key: str | None = Field(default=None, alias="GROQ_API_KEY")
+
     cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
     rate_limit_window_seconds: int = Field(default=60, alias="RATE_LIMIT_WINDOW_SECONDS")
     rate_limit_max_requests: int = Field(default=100, alias="RATE_LIMIT_MAX_REQUESTS")

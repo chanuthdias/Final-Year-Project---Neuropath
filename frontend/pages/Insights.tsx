@@ -22,6 +22,19 @@ export const Insights: React.FC = () => {
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
+  const [aiProvider, setAiProvider] = useState<'gemini' | 'groq' | 'huggingface'>('gemini');
+  const [availableProviders, setAvailableProviders] = useState<any[]>([]);
+
+  // Load available AI providers
+  useEffect(() => {
+    const loadProviders = async () => {
+      try {
+        const data = await (await fetch('/api/ai/providers', { credentials: 'include' })).json();
+        setAvailableProviders(data.providers || []);
+      } catch {}
+    };
+    loadProviders();
+  }, []);
 
   // Live API State
   const [isLiveActive, setIsLiveActive] = useState(false);
@@ -242,12 +255,13 @@ export const Insights: React.FC = () => {
     const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const userMsg: Message = { id: Date.now().toString(), role: 'user', text: text, timestamp };
 
-    // ADHD Mode: Automatically append instructions
-    const isADHD = theme.name === 'ADHD' || accessibilitySettings.profile === 'ADHD';
+    const neuroType = user?.neuroType || accessibilitySettings.profile || 'General';
     let promptForBackend = text;
-    if (isADHD) {
-      promptForBackend += " (Keep it concise, under 150 words)";
-    }
+    if (neuroType === 'ADHD') promptForBackend += " (Keep concise, under 100 words, bullet points)";
+    else if (neuroType === 'Dyslexia') promptForBackend += " (Use simple words, short sentences)";
+    else if (neuroType === 'ASD') promptForBackend += " (Be literal and precise, avoid idioms)";
+    else if (neuroType === 'Dyspraxia') promptForBackend += " (Use numbered steps)";
+    else if (neuroType === 'Dyscalculia') promptForBackend += " (Avoid raw numbers, use visual analogies)";
 
     const historyPayload = messages.map(msg => ({
       role: msg.role,
@@ -263,29 +277,48 @@ export const Insights: React.FC = () => {
       const modelMsgId = (Date.now() + 1).toString();
       setMessages(prev => [...prev, { id: modelMsgId, role: 'model', text: '', timestamp: '' }]);
 
-      const systemContext = `Mood: ${mood || 'neutral'}. NeuroType: ${user?.neuroType || 'General'}`;
+      let neuroInstruction = '';
+      if (neuroType === 'ADHD') neuroInstruction = 'Explain in short, punchy bullet points.';
+      else if (neuroType === 'ASD') neuroInstruction = 'Be literal and precise. Step-by-step.';
+      else if (neuroType === 'Dyslexia') neuroInstruction = 'Simple vocabulary. Bold key terms.';
+      else if (neuroType === 'Dyspraxia') neuroInstruction = 'Numbered steps. Suggest shortcuts.';
+      else if (neuroType === 'Dyscalculia') neuroInstruction = 'Visual analogies for math.';
+      const systemContext = `Mood: ${mood || 'neutral'}. NeuroType: ${neuroType}. ${neuroInstruction}`;
 
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: historyPayload, systemContext: systemContext }),
-      });
+      if (aiProvider === 'groq' || aiProvider === 'huggingface') {
+        // Use alternative AI provider (non-streaming)
+        try {
+          const history = messages.map(m => ({ role: m.role, text: m.text }));
+          const data = await (await fetch('/api/ai/chat', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+            body: JSON.stringify({ message: promptForBackend, provider: aiProvider, history }),
+          })).json();
+          const fullText = data.response || 'No response received.';
+          setMessages(prev => prev.map(msg => msg.id === modelMsgId ? { ...msg, text: fullText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } : msg));
+          if (isTTSEnabled) speak(fullText, true);
+        } catch (e) {
+          setMessages(prev => prev.map(msg => msg.id === modelMsgId ? { ...msg, text: `${aiProvider} is unavailable. Try switching to Gemini.`, timestamp } : msg));
+        }
+      } else {
+        // Use Gemini (streaming)
+        const response = await fetch('/api/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+          body: JSON.stringify({ contents: historyPayload, systemContext }),
+        });
 
-      if (!response.body) throw new Error("No response body");
+        if (!response.body) throw new Error("No response body");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let fullText = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          fullText += decoder.decode(value, { stream: true });
+          setMessages(prev => prev.map(msg => msg.id === modelMsgId ? { ...msg, text: fullText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } : msg));
+        }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let fullText = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const chunkText = decoder.decode(value, { stream: true });
-        fullText += chunkText;
-        setMessages(prev => prev.map(msg => msg.id === modelMsgId ? { ...msg, text: fullText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } : msg));
+        if (fullText && isTTSEnabled) speak(fullText, true);
       }
-
-      if (fullText && isTTSEnabled) speak(fullText, true);
 
     } catch (error) {
       setMessages(prev => [...prev, { id: Date.now().toString(), role: 'model', text: "Connection error.", timestamp: new Date().toLocaleTimeString() }]);
@@ -358,15 +391,15 @@ export const Insights: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#e5e5e5] flex transition-all duration-500">
+    <div className="min-h-screen flex transition-all duration-500">
       {!isFocusMode && <Sidebar />}
 
       <div className="flex-1 flex overflow-hidden h-screen relative">
         {/* Chat History Sidebar */}
         {!isFocusMode && (
-          <div className="w-80 bg-[#7fbaff] flex flex-col p-4 border-r border-blue-300 hidden xl:flex">
+          <div className="w-80 flex flex-col p-4 border-r hidden xl:flex" style={{ backgroundColor: theme.sidebarBg, borderColor: theme.progressTrack }}>
             <div onClick={startNewChat} className="flex items-center gap-2 mb-6 text-black font-bold text-lg px-2 cursor-pointer hover:opacity-80 transition-opacity">
-              <div className="w-6 h-6 bg-[#007bff] rounded-full flex items-center justify-center"><Plus className="w-4 h-4 text-white" /></div>
+              <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{ backgroundColor: theme.highlight }}><Plus className="w-4 h-4 text-white" /></div>
               New Chat
               <Edit className="ml-auto w-5 h-5 opacity-50" />
             </div>
@@ -390,7 +423,7 @@ export const Insights: React.FC = () => {
         )}
 
         {/* Main Chat Area */}
-        <div className="flex-1 bg-[#f8fafc] flex flex-col relative">
+        <div className="flex-1 flex flex-col relative" style={{ backgroundColor: theme.cardBg }}>
 
           <div className={`flex justify-between items-center p-4 md:p-6 border-b border-gray-100 bg-white shadow-sm z-20 ${isFocusMode ? 'sticky top-0' : ''}`}>
             <div className="flex items-center gap-3">
@@ -415,13 +448,25 @@ export const Insights: React.FC = () => {
 
               <div className="h-6 w-px bg-gray-200 hidden md:block"></div>
 
+              {/* AI Provider Selector */}
+              <select
+                value={aiProvider}
+                onChange={(e) => setAiProvider(e.target.value as any)}
+                className="px-3 py-1.5 rounded-full text-sm font-semibold border border-gray-200 bg-white text-gray-700 cursor-pointer hover:border-blue-300 transition-colors"
+                title="Select AI Provider"
+              >
+                <option value="gemini">🤖 Gemini</option>
+                <option value="groq">⚡ Groq (Llama)</option>
+                <option value="huggingface">🤗 HuggingFace</option>
+              </select>
+
               <button onClick={() => setIsFocusMode(!isFocusMode)} className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold transition-all ${isFocusMode ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-600'}`}>
                 {isFocusMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth bg-[#f8fafc]">
+          <div className="flex-1 overflow-y-auto p-4 md:p-8 scroll-smooth" style={{ backgroundColor: theme.mainBg }}>
             <div className="max-w-3xl mx-auto w-full h-full flex flex-col">
               {messages.length === 0 ? (
                 <div className="flex-1 flex flex-col justify-center items-center text-center animate-in fade-in duration-500">
@@ -466,7 +511,7 @@ export const Insights: React.FC = () => {
                   <button onClick={toggleDictation} className={`p-1.5 rounded-full transition-colors ${isDictating ? 'bg-red-100 text-red-500 animate-pulse' : 'hover:bg-gray-200 text-gray-400'}`}>
                     {isDictating ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
                   </button>
-                  <button onClick={() => handleSendMessage()} disabled={!inputValue.trim() || isLoading} className="w-10 h-10 rounded-full bg-[#007bff] text-white hover:bg-blue-600 flex items-center justify-center">
+                  <button onClick={() => handleSendMessage()} disabled={!inputValue.trim() || isLoading} className="w-10 h-10 rounded-full text-white flex items-center justify-center" style={{ backgroundColor: theme.highlight }}>
                     <ArrowUp className="w-5 h-5" />
                   </button>
                 </div>

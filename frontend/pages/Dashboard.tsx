@@ -110,7 +110,8 @@ export const Dashboard: React.FC = () => {
 
         {/* Daily Goal Card */}
         <div
-          className="col-span-1 md:col-span-2 lg:col-span-2 border border-white/50 rounded-2xl p-6 shadow-sm relative overflow-hidden bg-gradient-to-br from-emerald-500 to-teal-600 text-white"
+          className="col-span-1 md:col-span-2 lg:col-span-2 border border-white/50 rounded-2xl p-6 shadow-sm relative overflow-hidden text-white"
+          style={{ background: `linear-gradient(135deg, ${theme.highlight}, ${theme.highlight}cc)` }}
         >
           <div className="relative z-10">
             <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
@@ -156,7 +157,7 @@ export const Dashboard: React.FC = () => {
           <div>
             <div className="font-bold mb-2" style={{ color: theme.secondaryText }}>Completed Tasks</div>
             <div className="text-4xl font-extrabold mb-1" style={{ color: theme.primaryText }}>{dashboardStats.completedTasks}</div>
-            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>+ 3 today</div>
+            <div className="text-sm font-bold" style={{ color: theme.progressBar }}>Today's completions</div>
           </div>
           <div className="absolute bottom-4 right-4 w-12 h-12 rounded-xl flex items-center justify-center shadow-sm" style={{ backgroundColor: theme.progressBar + '20' }}>
             <CheckCircle className="w-6 h-6" style={{ color: theme.progressBar }} />

@@ -7,11 +7,13 @@ import { Brain, ArrowRight } from 'lucide-react';
 import { speak } from '../utils/speech';
 
 export const Results: React.FC = () => {
-  const { getScores, isTTSEnabled, setScreen, determineTheme, theme } = useStore();
+  const { getScores, isTTSEnabled, setScreen, determineTheme, theme, user, initializePreferences } = useStore();
 
-  // Calculate theme based on the quiz result immediately
+  // Calculate theme based on the quiz result and refresh user data
   useEffect(() => {
     determineTheme();
+    // Re-fetch user data so neuroType is updated across the app
+    initializePreferences().catch(() => {});
   }, []);
 
   const scores = getScores();

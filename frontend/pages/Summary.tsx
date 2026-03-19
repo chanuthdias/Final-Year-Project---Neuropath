@@ -1,9 +1,10 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { useStore } from '../store';
 import { Button } from '../components/UI';
-import { Printer, Calendar, Clock, BookOpen, TrendingUp, Shield, Mail, CheckCircle, Copy, Eye, EyeOff } from 'lucide-react';
+import { Printer, Calendar, Clock, BookOpen, TrendingUp, Shield, Mail, CheckCircle, Copy, Eye, EyeOff, RefreshCcw } from 'lucide-react';
+import { api } from '../utils/api';
 
 export const Summary: React.FC = () => {
     const { user, dashboardStats, theme, showNotification } = useStore();
@@ -11,6 +12,27 @@ export const Summary: React.FC = () => {
     const [inviteSent, setInviteSent] = useState(false);
     const [copied, setCopied] = useState(false);
     const [isAnonymous, setIsAnonymous] = useState(false);
+    const [report, setReport] = useState<any>(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        loadReport();
+    }, []);
+
+    const loadReport = async () => {
+        setIsLoading(true);
+        try {
+            const data = await api.getProgressReport();
+            setReport(data);
+        } catch (e) {
+            // fallback to dashboardStats
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    // Use real report data if available, fallback to dashboardStats
+    const stats = report?.summary || dashboardStats;
 
     const handlePrint = () => {
         window.print();
@@ -78,7 +100,14 @@ export const Summary: React.FC = () => {
                                 <div className="text-right">
                                     <div className="font-bold text-lg text-gray-900">{displayName}</div>
                                     <div className="text-sm text-gray-500">{displayEmail}</div>
-                                    <div className="text-xs text-blue-600 mt-1">{user?.neuroType} Support Plan</div>
+                                    {user?.neuroType && user.neuroType !== 'General' && (
+                                        <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold text-white" style={{ backgroundColor: theme.highlight }}>
+                                            {user.neuroType} Support Plan
+                                        </div>
+                                    )}
+                                    {(!user?.neuroType || user.neuroType === 'General') && (
+                                        <div className="text-xs text-gray-400 mt-1">General Support Plan</div>
+                                    )}
                                 </div>
                             </div>
 

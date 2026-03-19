@@ -95,12 +95,18 @@ export interface Theme {
   progressTrack: string;
 }
 
+// Research-based color schemes for each neurotype:
+// ADHD: High-contrast blues for focus and dopamine stimulation
+// ASD: Muted teals/greens — calming, low sensory overload
+// Dyslexia: Warm cream/amber — reduces visual stress (Irlen Syndrome research)
+// Dyspraxia: Clear blues — high contrast for navigation clarity
+// Dyscalculia: Distinct purples — visual differentiation for number processing
 const THEMES: Record<string, Theme> = {
-  ADHD: { name: 'ADHD', mainBg: '#F9FAFB', sidebarBg: '#EEF2FF', cardBg: '#FFFFFF', primaryText: '#111827', secondaryText: '#4B5563', highlight: '#2563EB', icon: '#2563EB', progressBar: '#22C55E', progressTrack: '#D1D5DB' },
-  ASD: { name: 'ASD', mainBg: '#F7FAF9', sidebarBg: '#E6F4F1', cardBg: '#FFFFFF', primaryText: '#0F172A', secondaryText: '#475569', highlight: '#0D9488', icon: '#0D9488', progressBar: '#14B8A6', progressTrack: '#D1D5DB' },
-  Dyslexia: { name: 'Dyslexia', mainBg: '#FDFCF7', sidebarBg: '#F3EAD7', cardBg: '#FFFDF8', primaryText: '#2B2B2B', secondaryText: '#5B5B5B', highlight: '#8B5E34', icon: '#8B5E34', progressBar: '#C0841D', progressTrack: '#D1D5DB' },
-  Dyspraxia: { name: 'Dyspraxia', mainBg: '#F8FAFC', sidebarBg: '#E0F2FE', cardBg: '#FFFFFF', primaryText: '#0F172A', secondaryText: '#475569', highlight: '#0284C7', icon: '#0284C7', progressBar: '#38BDF8', progressTrack: '#D1D5DB' },
-  Dyscalculia: { name: 'Dyscalculia', mainBg: '#FAF7FC', sidebarBg: '#F3E8FF', cardBg: '#FFFFFF', primaryText: '#1F1235', secondaryText: '#5B4B8A', highlight: '#7C3AED', icon: '#7C3AED', progressBar: '#A855F7', progressTrack: '#D1D5DB' },
+  ADHD: { name: 'ADHD', mainBg: '#F0F4FF', sidebarBg: '#DBEAFE', cardBg: '#FFFFFF', primaryText: '#1E293B', secondaryText: '#475569', highlight: '#2563EB', icon: '#2563EB', progressBar: '#22C55E', progressTrack: '#CBD5E1' },
+  ASD: { name: 'ASD', mainBg: '#F0FDFA', sidebarBg: '#CCFBF1', cardBg: '#F7FDFB', primaryText: '#134E4A', secondaryText: '#5F7A76', highlight: '#0D9488', icon: '#0D9488', progressBar: '#2DD4BF', progressTrack: '#CBD5E1' },
+  Dyslexia: { name: 'Dyslexia', mainBg: '#FFFBEB', sidebarBg: '#FEF3C7', cardBg: '#FFFEF5', primaryText: '#451A03', secondaryText: '#78350F', highlight: '#B45309', icon: '#B45309', progressBar: '#F59E0B', progressTrack: '#D6D3D1' },
+  Dyspraxia: { name: 'Dyspraxia', mainBg: '#EFF6FF', sidebarBg: '#DBEAFE', cardBg: '#FFFFFF', primaryText: '#1E3A5F', secondaryText: '#3B6998', highlight: '#0369A1', icon: '#0369A1', progressBar: '#38BDF8', progressTrack: '#CBD5E1' },
+  Dyscalculia: { name: 'Dyscalculia', mainBg: '#FAF5FF', sidebarBg: '#EDE9FE', cardBg: '#FEFCFF', primaryText: '#2E1065', secondaryText: '#6B21A8', highlight: '#7C3AED', icon: '#7C3AED', progressBar: '#A78BFA', progressTrack: '#D4D4D8' },
   General: { name: 'General', mainBg: '#F9FAFB', sidebarBg: '#EEF2FF', cardBg: '#FFFFFF', primaryText: '#111827', secondaryText: '#4B5563', highlight: '#2563EB', icon: '#2563EB', progressBar: '#22C55E', progressTrack: '#D1D5DB' }
 };
 
@@ -365,8 +371,10 @@ export const useStore = create<AppState>((set, get) => ({
     try {
       const authData = await api.checkSession();
       if (authData && authData.user) {
-        // Redirect to welcome if user is not fully onboarded (missing pathVector)
-        const targetScreen = hasCompletedOnboarding(authData.user.pathVector) ? 'dashboard' : 'welcome';
+        // Only redirect if we're on login/signup (not if we're on results or other screens)
+        const current = get().currentScreen;
+        const stayOnCurrentScreen = current === 'results' || current === 'quiz' || current === 'welcome';
+        const targetScreen = stayOnCurrentScreen ? current : (hasCompletedOnboarding(authData.user.pathVector) ? 'dashboard' : 'welcome');
         set({ user: authData.user, currentScreen: targetScreen });
 
         if (authData.user.neuroType && THEMES[authData.user.neuroType]) {
@@ -407,6 +415,39 @@ export const useStore = create<AppState>((set, get) => ({
         set({ pathVector: JSON.parse(savedVector) });
       } catch (e) { }
     }
+
+    // Restore all persistent user data from localStorage
+    const savedBookmarks = localStorage.getItem('neuroPath_bookmarks');
+    if (savedBookmarks) {
+      try { set({ bookmarks: JSON.parse(savedBookmarks) }); } catch (e) { }
+    }
+    const savedLessons = localStorage.getItem('neuroPath_savedLessons');
+    if (savedLessons) {
+      try { set({ savedLessons: JSON.parse(savedLessons) }); } catch (e) { }
+    }
+    const savedNotes = localStorage.getItem('neuroPath_lessonNotes');
+    if (savedNotes) {
+      try { set({ lessonNotes: JSON.parse(savedNotes) }); } catch (e) { }
+    }
+    const savedCourses = localStorage.getItem('neuroPath_startedCourses');
+    if (savedCourses) {
+      try {
+        const courses = JSON.parse(savedCourses);
+        set({ startedCourses: courses, activeCourse: courses[0] || null });
+      } catch (e) { }
+    }
+    const savedPresets = localStorage.getItem('neuroPath_presets');
+    if (savedPresets) {
+      try { set({ presets: JSON.parse(savedPresets) }); } catch (e) { }
+    }
+    const savedSessions = localStorage.getItem('neuroPath_sessions');
+    if (savedSessions) {
+      try { set({ sessionLogs: JSON.parse(savedSessions) }); } catch (e) { }
+    }
+    const savedProgress = localStorage.getItem('neuroPath_videoProgress');
+    if (savedProgress) {
+      try { set({ videoProgress: JSON.parse(savedProgress) }); } catch (e) { }
+    }
   },
 
   setMode: (modeName) => {
@@ -414,7 +455,54 @@ export const useStore = create<AppState>((set, get) => ({
     set({ theme });
     localStorage.setItem('neuroPath_mode', modeName);
     const currentSettings = get().accessibilitySettings;
-    const newSettings = { ...currentSettings, profile: modeName as any };
+    let newSettings = { ...currentSettings, profile: modeName as any };
+
+    // Apply neurotype-specific accessibility defaults
+    // Reset to base first, then apply profile overrides
+    newSettings.readableFont = false;
+    newSettings.bigCursor = false;
+    newSettings.stopAnimations = false;
+    newSettings.noSurpriseMode = false;
+    newSettings.highlightLinks = false;
+    newSettings.highlightTitles = false;
+    newSettings.lineHeight = 100;
+    newSettings.letterSpacing = 100;
+    newSettings.fontSize = 100;
+    newSettings.contentScaling = 100;
+    newSettings.sensoryIntensity = 0;
+    newSettings.animationSpeed = 1;
+    newSettings.brightness = 100;
+
+    if (modeName === 'ADHD') {
+      newSettings.highlightLinks = true;
+      newSettings.highlightTitles = true;
+      newSettings.sensoryIntensity = 3;
+      newSettings.animationSpeed = 1.2;
+    } else if (modeName === 'ASD') {
+      newSettings.stopAnimations = true;
+      newSettings.sensoryIntensity = 7;
+      newSettings.noSurpriseMode = true;
+      newSettings.animationSpeed = 0.5;
+      newSettings.brightness = 90;
+    } else if (modeName === 'Dyslexia') {
+      newSettings.readableFont = true;
+      newSettings.lineHeight = 160;
+      newSettings.letterSpacing = 130;
+      newSettings.fontSize = 110;
+      newSettings.highlightTitles = true;
+      newSettings.highlightLinks = true;
+    } else if (modeName === 'Dyspraxia') {
+      newSettings.bigCursor = true;
+      newSettings.highlightLinks = true;
+      newSettings.contentScaling = 110;
+      newSettings.fontSize = 105;
+    } else if (modeName === 'Dyscalculia') {
+      newSettings.highlightTitles = true;
+      newSettings.lineHeight = 140;
+      newSettings.fontSize = 105;
+      newSettings.contentScaling = 105;
+    }
+
     set({ accessibilitySettings: newSettings });
     localStorage.setItem('neuroPath_settings', JSON.stringify(newSettings));
     get().showNotification(`${theme.name} Mode activated`, 'success');
@@ -446,16 +534,51 @@ export const useStore = create<AppState>((set, get) => ({
     // Persist securely on backend
     if (get().user) api.updatePathVector(newVector);
 
+    // ===== NEUROTYPE-SPECIFIC ACCESSIBILITY SETTINGS =====
     const currentSettings = get().accessibilitySettings;
-    const autoSettings = { ...currentSettings };
-    if (newVector.sensory_load < 0.4) {
+    let autoSettings = { ...currentSettings, profile: modeId as any };
+
+    if (modeId === 'ADHD') {
+      // ADHD: High contrast, focus aids, minimal distractions
+      autoSettings.stopAnimations = false;
+      autoSettings.highlightLinks = true;
+      autoSettings.highlightTitles = true;
+      autoSettings.sensoryIntensity = 3;
+      autoSettings.noSurpriseMode = false;
+      autoSettings.animationSpeed = 1.2;
+    } else if (modeId === 'ASD') {
+      // ASD: Calm, muted, predictable, low sensory load
       autoSettings.stopAnimations = true;
       autoSettings.sensoryIntensity = 7;
-    }
-    if (newVector.nav_aids > 0.6) {
+      autoSettings.noSurpriseMode = true;
+      autoSettings.animationSpeed = 0.5;
+      autoSettings.brightness = 90;
+      autoSettings.highlightLinks = false;
+      autoSettings.highlightTitles = false;
+    } else if (modeId === 'Dyslexia') {
+      // Dyslexia: Readable font, wider spacing, TTS enabled
+      autoSettings.readableFont = true;
+      autoSettings.lineHeight = 160;
+      autoSettings.letterSpacing = 130;
+      autoSettings.fontSize = 110;
+      autoSettings.highlightTitles = true;
       autoSettings.highlightLinks = true;
+    } else if (modeId === 'Dyspraxia') {
+      // Dyspraxia: Big targets, simplified nav, big cursor
       autoSettings.bigCursor = true;
+      autoSettings.highlightLinks = true;
+      autoSettings.contentScaling = 110;
+      autoSettings.fontSize = 105;
+      autoSettings.bigTextMode = false;
+    } else if (modeId === 'Dyscalculia') {
+      // Dyscalculia: Visual aids, clear spacing, no number clutter
+      autoSettings.highlightTitles = true;
+      autoSettings.lineHeight = 140;
+      autoSettings.fontSize = 105;
+      autoSettings.contentScaling = 105;
     }
+    // General: keep defaults
+
     set({ accessibilitySettings: autoSettings });
     localStorage.setItem('neuroPath_settings', JSON.stringify(autoSettings));
     get().saveNeuroType(modeId);
@@ -856,6 +979,13 @@ export const useStore = create<AppState>((set, get) => ({
     localStorage.removeItem('neuroPath_overloadHistory');
     localStorage.removeItem('neuroPath_fairnessHistory');
     localStorage.removeItem('neuroPath_tourCompleted');
+    localStorage.removeItem('neuroPath_savedLessons');
+    localStorage.removeItem('neuroPath_lessonNotes');
+    localStorage.removeItem('neuroPath_startedCourses');
+    localStorage.removeItem('neuroPath_videoProgress');
+    localStorage.removeItem('neuroPath_sessions');
+    localStorage.removeItem('neuroPath_vector');
+    localStorage.removeItem('neuroPath_chatSessions');
   },
 
   simulateCompromise: async () => {
@@ -913,6 +1043,16 @@ export const useStore = create<AppState>((set, get) => ({
       localStorage.removeItem('neuroPath_fairnessHistory');
       localStorage.removeItem('neuroPath_tourCompleted');
       localStorage.removeItem('neuroPath_vector');
+      localStorage.removeItem('neuroPath_savedLessons');
+      localStorage.removeItem('neuroPath_lessonNotes');
+      localStorage.removeItem('neuroPath_startedCourses');
+      localStorage.removeItem('neuroPath_videoProgress');
+      localStorage.removeItem('neuroPath_completedVideoIds');
+      localStorage.removeItem('neuroPath_sessions');
+      localStorage.removeItem('neuroPath_chatSessions');
+      localStorage.removeItem('neuroPath_currentChatMessages');
+      localStorage.removeItem('neuroPath_currentChatSessionId');
+      sessionStorage.removeItem('neuroPath_crisisShown');
 
       get().showNotification("Account successfully deleted.", "success");
     } catch (e) {
@@ -938,15 +1078,30 @@ export const useStore = create<AppState>((set, get) => ({
     if (!user) return;
     try {
       const stats = await api.getDashboardStats(user.email);
+      
+      const NEUROTYPE_DAILY_GOALS: Record<string, { min: number; max: number }> = {
+        ADHD: { min: 2, max: 4 },
+        ASD: { min: 2, max: 3 },
+        Dyslexia: { min: 1, max: 3 },
+        Dyspraxia: { min: 1, max: 3 },
+        Dyscalculia: { min: 1, max: 3 },
+        General: { min: 2, max: 5 },
+      };
+      
+      const neuroType = user.neuroType || 'General';
+      const goalRange = NEUROTYPE_DAILY_GOALS[neuroType] || NEUROTYPE_DAILY_GOALS.General;
+      const savedGoal = stats.dailyGoalTarget || (goalRange.min + Math.floor(Math.random() * (goalRange.max - goalRange.min + 1)));
+      
       set((state) => ({
         dashboardStats: {
           ...stats,
-          dailyGoalTarget: 2,
+          dailyGoalTarget: savedGoal,
           dailyGoalCurrent: stats.dailyGoalCurrent || 0,
           focusGoalMinutes: state.dashboardStats.focusGoalMinutes,
-          focusTimeToday: state.dashboardStats.focusTimeToday,
-          favoriteTopics: ['Mathematics', 'Science']
-        }
+          focusTimeToday: stats.focusTimeToday || state.dashboardStats.focusTimeToday,
+          favoriteTopics: stats.favoriteTopics || ['Mathematics', 'Science']
+        },
+        achievements: stats.achievements || state.achievements,
       }));
     } catch (err) { console.error("Failed to fetch dashboard stats", err); }
   },
@@ -968,6 +1123,7 @@ export const useStore = create<AppState>((set, get) => ({
   startCourse: (course) => set((state) => {
     const exists = state.startedCourses.find(c => c.id === course.id);
     let newStartedCourses = exists ? [course, ...state.startedCourses.filter(c => c.id !== course.id)] : [course, ...state.startedCourses];
+    localStorage.setItem('neuroPath_startedCourses', JSON.stringify(newStartedCourses));
     return {
       activeCourse: course, startedCourses: newStartedCourses,
       dashboardStats: { ...state.dashboardStats, activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules }
@@ -976,6 +1132,7 @@ export const useStore = create<AppState>((set, get) => ({
   addToPath: (course) => set((state) => {
     const exists = state.startedCourses.find(c => c.id === course.id);
     let newStartedCourses = exists ? [course, ...state.startedCourses.filter(c => c.id !== course.id)] : [course, ...state.startedCourses];
+    localStorage.setItem('neuroPath_startedCourses', JSON.stringify(newStartedCourses));
     return {
       startedCourses: newStartedCourses,
       dashboardStats: { ...state.dashboardStats, activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules }
@@ -988,13 +1145,16 @@ export const useStore = create<AppState>((set, get) => ({
   savedLessons: [],
   toggleSavedLesson: (lesson) => set((state) => {
     const exists = state.savedLessons.find(l => l.id === lesson.id);
+    let newSaved;
     if (exists) {
       state.showNotification("Removed from library", "info");
-      return { savedLessons: state.savedLessons.filter(l => l.id !== lesson.id) };
+      newSaved = state.savedLessons.filter(l => l.id !== lesson.id);
     } else {
       state.showNotification("Saved to library", "success");
-      return { savedLessons: [...state.savedLessons, lesson] };
+      newSaved = [...state.savedLessons, lesson];
     }
+    localStorage.setItem('neuroPath_savedLessons', JSON.stringify(newSaved));
+    return { savedLessons: newSaved };
   }),
   bookmarks: [],
   toggleBookmark: (lessonId) => set((state) => {
@@ -1007,11 +1167,17 @@ export const useStore = create<AppState>((set, get) => ({
     return { bookmarks: newBookmarks };
   }),
   lessonNotes: {},
-  updateLessonNote: (videoId, note) => set((state) => ({ lessonNotes: { ...state.lessonNotes, [videoId]: note } })),
+  updateLessonNote: (videoId, note) => set((state) => {
+    const newNotes = { ...state.lessonNotes, [videoId]: note };
+    localStorage.setItem('neuroPath_lessonNotes', JSON.stringify(newNotes));
+    return { lessonNotes: newNotes };
+  }),
   videoProgress: {},
-  updateVideoProgress: (videoId, seconds) => set(state => ({
-    videoProgress: { ...state.videoProgress, [videoId]: seconds }
-  })),
+  updateVideoProgress: (videoId, seconds) => set(state => {
+    const newProgress = { ...state.videoProgress, [videoId]: seconds };
+    localStorage.setItem('neuroPath_videoProgress', JSON.stringify(newProgress));
+    return { videoProgress: newProgress };
+  }),
   playlists: [{ id: '1', name: 'My Favorites', videoIds: [] }],
   createPlaylist: (name, videoIds = []) => set(state => ({
     playlists: [...state.playlists, { id: Date.now().toString(), name, videoIds }]
@@ -1021,6 +1187,13 @@ export const useStore = create<AppState>((set, get) => ({
   })),
   completeLesson: (videoId) => set((state) => {
     state.adaptDifficulty('pass');
+    
+    // Track on backend for persistent storage
+    if (state.user) {
+      const title = state.activeCourse?.title || '';
+      api.trackLessonCompletion(videoId, title).catch(console.error);
+    }
+    
     let updatedStarted = state.startedCourses.map(c => {
       if (c.id === videoId) return { ...c, completedModules: Math.min(c.completedModules + 1, c.totalModules), progress: 100 };
       return c;
@@ -1078,8 +1251,8 @@ export const useStore = create<AppState>((set, get) => ({
     let totalScoreRaw = 0;
     let adhdRaw = 0, asdRaw = 0, dyslexiaRaw = 0, dyspraxiaRaw = 0, dyscalculiaRaw = 0;
     Object.entries(answers).forEach(([qIdStr, optionIdx]) => {
-      const qId = parseInt(qIdStr);
-      const question = questions.find(q => q.id === qId);
+      // Support both string IDs (MongoDB ObjectId) and numeric IDs
+      const question = questions.find(q => String(q.id) === String(qIdStr));
       if (question) {
         const score = SCORE_MAP[question.options[optionIdx as number]] ?? 0;
         totalScoreRaw += score;

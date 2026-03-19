@@ -290,22 +290,43 @@
       filter: invert(100%);
     }
 
-    .acc-contrast-dark {
-      filter: invert(100%) hue-rotate(180deg) contrast(110%);
+    /* Contrast & Color Filter Modes - Applied via inline styles + classes */
+    .acc-invert {
+      filter: invert(1) hue-rotate(180deg) !important;
+    }
+    .acc-invert img,
+    .acc-invert video,
+    .acc-invert iframe,
+    .acc-invert .no-invert {
+      filter: invert(1) hue-rotate(180deg) !important;
     }
 
+    .acc-saturation-mono {
+      filter: grayscale(1) !important;
+    }
+    .acc-saturation-high {
+      filter: saturate(1.5) !important;
+    }
+    .acc-saturation-low {
+      filter: saturate(0.5) !important;
+    }
+
+    .acc-contrast-dark {
+      filter: invert(1) hue-rotate(180deg) contrast(1.1) !important;
+    }
     .acc-contrast-dark img,
     .acc-contrast-dark video,
+    .acc-contrast-dark iframe,
     .acc-contrast-dark .no-invert {
-      filter: invert(100%) hue-rotate(180deg);
+      filter: invert(1) hue-rotate(180deg) !important;
     }
 
     .acc-contrast-light {
-      filter: contrast(125%);
+      filter: contrast(1.25) !important;
     }
 
     .acc-contrast-high {
-      filter: contrast(150%);
+      filter: contrast(1.5) !important;
     }
 
     /* Confetti Animation */

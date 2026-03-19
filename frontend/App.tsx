@@ -49,13 +49,17 @@ const App: React.FC = () => {
   }, []);
 
   // --- Crisis Gentle Detection Logic ---
+  // Only show once per session, not every login
   useEffect(() => {
     if (mood === 'Sad' || mood === 'Stressed') {
-      // Slight delay so it doesn't pop up instantly after login
-      const timer = setTimeout(() => {
-        setCrisisModalOpen(true);
-      }, 2000);
-      return () => clearTimeout(timer);
+      const alreadyShown = sessionStorage.getItem('neuroPath_crisisShown');
+      if (!alreadyShown) {
+        const timer = setTimeout(() => {
+          setCrisisModalOpen(true);
+          sessionStorage.setItem('neuroPath_crisisShown', 'true');
+        }, 5000);
+        return () => clearTimeout(timer);
+      }
     }
   }, [mood]);
 
@@ -173,6 +177,34 @@ const App: React.FC = () => {
     return '';
   };
 
+  // Apply contrast as inline filter style for reliable cross-browser support
+  const getFilterStyle = (): React.CSSProperties => {
+    const { contrast, saturation, invertColors, brightness } = accessibilitySettings;
+    const filters: string[] = [];
+    
+    if (brightness && brightness !== 100) {
+      filters.push(`brightness(${brightness / 100})`);
+    }
+    if (invertColors) {
+      filters.push('invert(1) hue-rotate(180deg)');
+    } else if (contrast === 'dark') {
+      filters.push('invert(1) hue-rotate(180deg) contrast(1.1)');
+    } else if (contrast === 'light') {
+      filters.push('contrast(1.25)');
+    } else if (contrast === 'high-contrast') {
+      filters.push('contrast(1.5)');
+    }
+    if (saturation === 'monochrome') {
+      filters.push('grayscale(1)');
+    } else if (saturation === 'high') {
+      filters.push('saturate(1.5)');
+    } else if (saturation === 'low') {
+      filters.push('saturate(0.5)');
+    }
+    
+    return filters.length > 0 ? { filter: filters.join(' ') } : {};
+  };
+
   const globalClasses = [
     'w-full h-full',
     accessibilitySettings.highlightLinks ? 'highlight-links' : '',
@@ -188,6 +220,7 @@ const App: React.FC = () => {
       id="app-wrapper"
       className={globalClasses}
       style={{
+        ...getFilterStyle(),
         transform: accessibilitySettings.contentScaling !== 100 ? `scale(${accessibilitySettings.contentScaling / 100})` : 'none',
         transformOrigin: 'top left',
         width: accessibilitySettings.contentScaling !== 100 ? `${100 * (100 / accessibilitySettings.contentScaling)}%` : '100%',
