@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { Button } from '../components/UI';
@@ -58,7 +57,7 @@ export const MyLessons: React.FC = () => {
    useEffect(() => {
       if (struggleDetected && selectedVideo) {
          // Attempt to pause video using postMessage to YouTube IFrame
-         try { playerRef.current?.pauseVideo?.(); } catch {}
+         try { playerRef.current?.pauseVideo?.(); } catch { }
       }
    }, [struggleDetected, selectedVideo]);
 
@@ -122,7 +121,7 @@ export const MyLessons: React.FC = () => {
    useEffect(() => {
       const saved = localStorage.getItem('neuroPath_currentLesson');
       if (saved && !selectedVideo) {
-         try { setSelectedVideo(JSON.parse(saved)); } catch {}
+         try { setSelectedVideo(JSON.parse(saved)); } catch { }
       }
    }, []);
 
@@ -192,11 +191,11 @@ export const MyLessons: React.FC = () => {
 
    const persistProgress = async (videoId: string, seconds: number, title?: string) => {
       updateVideoProgress(videoId, seconds);
-      try { await api.saveVideoProgress(videoId, seconds, title); } catch {}
+      try { await api.saveVideoProgress(videoId, seconds, title); } catch { }
    };
 
    const seekToTimestamp = (seconds: number) => {
-      try { playerRef.current?.seekTo?.(seconds, true); } catch {}
+      try { playerRef.current?.seekTo?.(seconds, true); } catch { }
    };
 
    useEffect(() => {
@@ -241,7 +240,7 @@ export const MyLessons: React.FC = () => {
                   }
                   const initial = resumeSeconds || 0;
                   if (initial > 0) {
-                     try { playerRef.current?.seekTo?.(initial, true); } catch {}
+                     try { playerRef.current?.seekTo?.(initial, true); } catch { }
                   }
                   const duration = Number(playerRef.current?.getDuration?.() || 0);
                   generateMockTranscript(selectedVideo, duration);
@@ -290,7 +289,7 @@ export const MyLessons: React.FC = () => {
             const current = Number(playerRef.current?.getCurrentTime?.() || 0);
             if (selectedVideo) persistProgress(selectedVideo.id, current, selectedVideo.title);
             playerRef.current?.destroy?.();
-         } catch {}
+         } catch { }
          if (progressTimerRef.current) window.clearInterval(progressTimerRef.current);
       };
    }, [selectedVideo?.id, resumeSeconds]);
@@ -301,7 +300,7 @@ export const MyLessons: React.FC = () => {
             try {
                const current = Number(playerRef.current?.getCurrentTime?.() || 0);
                persistProgress(selectedVideo.id, current, selectedVideo.title);
-            } catch {}
+            } catch { }
          }
       };
       document.addEventListener('visibilitychange', onVisibility);
@@ -694,12 +693,13 @@ export const MyLessons: React.FC = () => {
 
          {/* Header (Hidden in Focus Mode) */}
          {!isFocusMode && (
-            <div className="bg-white border-b px-4 py-3 flex justify-between items-center shadow-sm shrink-0">
-               <button onClick={() => setSelectedVideo(null)} className="flex items-center gap-2 text-gray-600 hover:text-black" aria-label="Back to Library">
-                  <ArrowLeft className="w-5 h-5" /> <span className="font-bold">Back to {currentScreen === 'saved-lessons' ? 'Saved Lessons' : 'Library'}</span>
+            <div className="bg-white border-b px-3 sm:px-4 py-3 flex justify-between items-center shadow-sm shrink-0 gap-2">
+               <button onClick={() => setSelectedVideo(null)} className="flex items-center gap-1 sm:gap-2 text-gray-600 hover:text-black shrink-0" aria-label="Back to Library">
+                  <ArrowLeft className="w-5 h-5" /> <span className="font-bold text-sm sm:text-base hidden sm:inline">Back to {currentScreen === 'saved-lessons' ? 'Saved Lessons' : 'Library'}</span>
+                  <span className="font-bold text-sm sm:hidden">Back</span>
                </button>
-               <div className="font-bold text-lg truncate max-w-md">{selectedVideo.title}{resumeSeconds > 0 && <span className="ml-2 text-xs text-blue-500 font-medium">Resume at {formatTime(resumeSeconds)}</span>}</div>
-               <div className="flex gap-2">
+               <div className="font-bold text-sm sm:text-lg truncate max-w-[120px] sm:max-w-md flex-1 text-center">{selectedVideo.title}{resumeSeconds > 0 && <span className="ml-2 text-xs text-blue-500 font-medium hidden sm:inline">Resume at {formatTime(resumeSeconds)}</span>}</div>
+               <div className="flex gap-2 shrink-0">
                   <Button variant="ghost" onPress={() => setIsFocusMode(true)} className="!p-2 text-gray-500 hover:text-blue-600" title="Focus Mode" aria-label="Enter Focus Mode">
                      <Maximize2 className="w-5 h-5" />
                   </Button>
@@ -732,16 +732,16 @@ export const MyLessons: React.FC = () => {
                {/* Video Controls / Metadata (Hidden in Focus Mode) */}
                {!isFocusMode && (
                   <div className="mt-4 flex flex-col gap-4">
-                     <div className="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm">
-                        <div className="flex gap-2">
+                     <div className="flex flex-wrap justify-between items-center bg-white p-3 sm:p-4 rounded-xl shadow-sm gap-2">
+                        <div className="flex flex-wrap gap-2">
                            <Button
                               onPress={() => completeLesson(selectedVideo.id)}
                               variant={isCompleted ? 'primary' : 'outline'}
-                              className={`!py-2 !px-4 gap-2 ${isCompleted ? '!bg-green-500 !border-green-500' : ''}`}
+                              className={`!py-2 !px-3 sm:!px-4 gap-1 sm:gap-2 text-sm ${isCompleted ? '!bg-green-500 !border-green-500' : ''}`}
                            >
-                              <CheckCircle className="w-4 h-4" /> {isCompleted ? 'Completed' : 'Mark Complete'}
+                              <CheckCircle className="w-4 h-4" /> <span className="hidden sm:inline">{isCompleted ? 'Completed' : 'Mark Complete'}</span><span className="sm:hidden">{isCompleted ? 'Done' : 'Complete'}</span>
                            </Button>
-                           <Button variant="secondary" onPress={handleAddToPath} className="!py-2 !px-4 gap-2" isDisabled={!!selectedCourse}><PlusCircle className="w-4 h-4" /> {selectedCourse ? 'Already in Path' : 'Add to Path'}</Button>
+                           <Button variant="secondary" onPress={handleAddToPath} className="!py-2 !px-3 sm:!px-4 gap-1 sm:gap-2 text-sm" isDisabled={!!selectedCourse}><PlusCircle className="w-4 h-4" /> <span className="hidden sm:inline">{selectedCourse ? 'Already in Path' : 'Add to Path'}</span><span className="sm:hidden">{selectedCourse ? 'Added' : 'Add'}</span></Button>
                            <button onClick={() => toggleBookmark(selectedVideo.id, selectedVideo)} className={`p-2 rounded-lg border ${bookmarks.includes(selectedVideo.id) ? 'bg-blue-50 border-blue-200 text-blue-600' : 'border-gray-200 hover:bg-gray-50'}`}>
                               <Bookmark className={`w-5 h-5 ${bookmarks.includes(selectedVideo.id) ? 'fill-blue-600' : ''}`} />
                            </button>

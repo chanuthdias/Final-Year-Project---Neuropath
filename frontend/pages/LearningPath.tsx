@@ -61,10 +61,10 @@ export const LearningPath: React.FC = () => {
 
   return (
     <DashboardLayout>
-      <div className="flex items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-4 cursor-pointer" onClick={() => setScreen('dashboard')}>
-          <ArrowLeft className="text-black w-6 h-6" />
-          <span className="font-bold text-lg">Back to Dashboard</span>
+      <div className="flex items-center justify-between gap-2 sm:gap-4 mb-6">
+        <div className="flex items-center gap-2 sm:gap-4 cursor-pointer" onClick={() => setScreen('dashboard')}>
+          <ArrowLeft className="text-black w-5 h-5 sm:w-6 sm:h-6" />
+          <span className="font-bold text-sm sm:text-lg">Back to Dashboard</span>
         </div>
         <Button
           variant="secondary"
@@ -72,9 +72,9 @@ export const LearningPath: React.FC = () => {
             localStorage.setItem('neuroPath_openPathGenerator', 'true');
             setScreen('dashboard');
           }}
-          className="!rounded-full !px-4 !py-2 gap-2"
+          className="!rounded-full !px-3 sm:!px-4 !py-2 gap-1 sm:gap-2 text-sm"
         >
-          <RefreshCcw className="w-4 h-4" /> Regenerate Path
+          <RefreshCcw className="w-4 h-4" /> <span className="hidden sm:inline">Regenerate Path</span><span className="sm:hidden">Regen</span>
         </Button>
       </div>
 

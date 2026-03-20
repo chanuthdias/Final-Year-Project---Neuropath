@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { Button } from '../components/UI';
@@ -250,7 +249,7 @@ export const Quiz: React.FC = () => {
         <button
           onClick={handleNext}
           disabled={!isAnswered}
-          className={`flex items-center justify-center gap-3 px-8 py-4 text-xl font-extrabold rounded-2xl transition-all shadow-lg border-2 ${!isAnswered ? 'bg-gray-300 text-gray-500 border-gray-300 cursor-not-allowed shadow-none' : 'bg-[#007bff] text-white border-[#007bff] hover:bg-white hover:text-[#007bff] hover:scale-105 active:scale-95'}`}
+          className={`flex items-center justify-center gap-2 sm:gap-3 px-5 sm:px-8 py-3 sm:py-4 text-base sm:text-xl font-extrabold rounded-2xl transition-all shadow-lg border-2 ${!isAnswered ? 'bg-gray-300 text-gray-500 border-gray-300 cursor-not-allowed shadow-none' : 'bg-[#007bff] text-white border-[#007bff] hover:bg-white hover:text-[#007bff] hover:scale-105 active:scale-95'}`}
           aria-label={currentQuestionIndex === totalQuestions - 1 ? 'Finish and Generate Path' : 'Next Question'}
         >
           {currentQuestionIndex === totalQuestions - 1 ? 'Finish & Generate' : 'Next'} <ArrowRight size={28} />
@@ -258,10 +257,10 @@ export const Quiz: React.FC = () => {
       </div>
 
       {/* Question Card */}
-      <div className="bg-white w-full max-w-4xl rounded-[30px] p-8 md:p-12 shadow-sm min-h-[500px] flex flex-col justify-center">
+      <div className="bg-white w-full max-w-4xl rounded-[20px] sm:rounded-[30px] p-5 sm:p-8 md:p-12 shadow-sm min-h-[400px] sm:min-h-[500px] flex flex-col justify-center">
 
         <h2
-          className="text-2xl md:text-3xl font-extrabold text-gray-900 mb-10 leading-tight"
+          className="text-xl sm:text-2xl md:text-3xl font-extrabold text-gray-900 mb-6 sm:mb-10 leading-tight"
           onMouseEnter={() => speak(question.text, isTTSEnabled)}
         >
           Q {currentQuestionIndex + 1}. {question.text}

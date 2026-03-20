@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { TrendingUp, Award, Zap, Target, GraduationCap, Clock, CheckCircle, Plus, Minus, Download, RefreshCcw } from 'lucide-react';
@@ -136,7 +135,7 @@ export const Progress: React.FC = () => {
       )}
 
       {/* Daily Focus Goal Section */}
-      <div className="mb-8 p-6 md:p-8 rounded-[30px] border shadow-sm animate-in slide-in-from-bottom duration-500" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+      <div className="mb-8 p-4 sm:p-6 md:p-8 rounded-[20px] sm:rounded-[30px] border shadow-sm animate-in slide-in-from-bottom duration-500" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
           <div>
             <h2 className="text-2xl font-bold flex items-center gap-2" style={{ color: theme.primaryText }}>
@@ -191,7 +190,7 @@ export const Progress: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-in slide-in-from-bottom duration-700">
         {/* Weekly Progress Chart */}
-        <div className="p-8 md:p-10 rounded-[40px] border shadow-sm flex flex-col" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+        <div className="p-5 sm:p-8 md:p-10 rounded-[20px] sm:rounded-[40px] border shadow-sm flex flex-col" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
           <div className="mb-6">
             <h2 className="text-2xl font-bold mb-1" style={{ color: theme.primaryText }}>Weekly Activity</h2>
             <p className="text-sm font-medium" style={{ color: theme.secondaryText }}>Lessons completed each day this week</p>
@@ -206,7 +205,7 @@ export const Progress: React.FC = () => {
         </div>
 
         {/* Skills Bars */}
-        <div className="p-8 md:p-10 rounded-[40px] border shadow-sm" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+        <div className="p-5 sm:p-8 md:p-10 rounded-[20px] sm:rounded-[40px] border shadow-sm" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
           <div className="mb-8">
             <h2 className="text-2xl font-bold mb-2" style={{ color: theme.primaryText }}>Key Metrics</h2>
             <p className="text-sm font-medium" style={{ color: theme.secondaryText }}>Your current performance levels</p>
@@ -227,7 +226,7 @@ export const Progress: React.FC = () => {
         </div>
 
         {/* Achievements */}
-        <div className="lg:col-span-2 p-8 md:p-10 rounded-[40px] border shadow-sm" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+        <div className="lg:col-span-2 p-5 sm:p-8 md:p-10 rounded-[20px] sm:rounded-[40px] border shadow-sm" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
           <div className="mb-8">
             <h2 className="text-2xl font-bold mb-2" style={{ color: theme.primaryText }}>Achievements</h2>
             <p className="text-sm font-medium" style={{ color: theme.secondaryText }}>Your earned badges and milestones</p>
@@ -239,7 +238,7 @@ export const Progress: React.FC = () => {
               <p className="text-xs mt-1">Complete lessons and maintain streaks to earn badges!</p>
             </div>
           ) : (
-            <div className="grid md:grid-cols-3 gap-4">
+            <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
               {displayAchievements.map((ach, i) => (
                 <div key={i} className="flex items-center p-5 rounded-3xl border hover:shadow-sm transition-all duration-300 cursor-default group" style={{ borderColor: theme.progressTrack }}>
                   <div className="w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 mr-5 transition-transform group-hover:scale-110 duration-300" style={{ backgroundColor: theme.highlight + '15', color: theme.highlight }}>

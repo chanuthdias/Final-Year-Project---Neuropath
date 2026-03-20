@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Bell, Flame, Sliders, Sun, Volume2, Moon, EyeOff, X, Check, CheckCheck, Clock, Menu } from 'lucide-react';
 import { useStore } from '../store';
@@ -86,14 +85,14 @@ export const TopHeader: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 relative pt-4 px-4">
+    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-6 sm:mb-8 relative pt-3 sm:pt-4 px-2 sm:px-4">
       <div className="flex items-center gap-3 lg:hidden no-print">
         <button onClick={toggleSidebar} className="p-2 rounded-xl border bg-white shadow-sm" aria-label="Open menu">
           <Menu className="w-5 h-5" />
         </button>
       </div>
-      {/* Search Bar - Now functional with YouTube API */}
-      <form onSubmit={handleSearch} className="rounded-full flex items-center px-4 py-3 shadow-sm w-full md:w-1/3 border" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+      {/* Search Bar */}
+      <form onSubmit={handleSearch} className="rounded-full flex items-center px-3 sm:px-4 py-2.5 sm:py-3 shadow-sm w-full md:w-1/3 border" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
         <Search className="w-5 h-5 mr-3" style={{ color: theme.secondaryText }} />
         <input
           type="text"
@@ -119,7 +118,7 @@ export const TopHeader: React.FC = () => {
       </div>
 
       {/* Right Header Actions */}
-      <div className="flex items-center gap-4 self-end md:self-auto">
+      <div className="flex items-center gap-2 sm:gap-4 self-end md:self-auto">
 
         {/* Sensory Tools Button */}
         <div className="relative">

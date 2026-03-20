@@ -1,4 +1,3 @@
-
 import React, { useEffect } from 'react';
 import { useStore } from '../store';
 import { CircularProgress } from '../components/CircularProgress';
@@ -13,7 +12,7 @@ export const Results: React.FC = () => {
   useEffect(() => {
     determineTheme();
     // Re-fetch user data so neuroType is updated across the app
-    initializePreferences().catch(() => {});
+    initializePreferences().catch(() => { });
   }, []);
 
   const scores = getScores();
@@ -50,7 +49,7 @@ export const Results: React.FC = () => {
       </div>
 
       {/* Top Stats Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12 max-w-6xl mx-auto w-full">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-8 mb-8 sm:mb-12 max-w-6xl mx-auto w-full">
 
         {/* Total Score */}
         <div
@@ -112,7 +111,7 @@ export const Results: React.FC = () => {
       </div>
 
       {/* Detailed Cards Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 max-w-[1400px] mx-auto w-full mb-12">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 max-w-[1400px] mx-auto w-full mb-12">
 
         {/* ADHD Card */}
         <div

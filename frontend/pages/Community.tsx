@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { useStore } from '../store';
@@ -114,7 +113,7 @@ export const Community: React.FC = () => {
 
     return (
         <DashboardLayout>
-            <div className="max-w-6xl mx-auto h-[85vh] flex flex-col md:flex-row gap-6">
+            <div className="max-w-6xl mx-auto min-h-[70vh] sm:h-[85vh] flex flex-col md:flex-row gap-4 sm:gap-6">
 
                 {/* Spaces Sidebar */}
                 <div className="w-full md:w-64 rounded-2xl shadow-sm border flex flex-col overflow-hidden shrink-0" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
@@ -182,51 +181,51 @@ export const Community: React.FC = () => {
                                     <p className="text-sm max-w-xs">Chat is muted to help you concentrate. Click the Focus Mode button above to resume.</p>
                                 </div>
                             ) : (
-                            <>
-                            {isLoadingMessages && messages.length === 0 && (
-                                <div className="text-center py-10"><RefreshCcw className="w-6 h-6 animate-spin mx-auto" style={{ color: theme.highlight }} /></div>
-                            )}
-                            {messages.length === 0 && !isLoadingMessages && (
-                                <div className="text-center py-20" style={{ color: theme.secondaryText }}>
-                                    <MessageCircle className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                                    <p className="font-medium">No messages yet</p>
-                                    <p className="text-xs mt-1">Be the first to start a conversation!</p>
-                                </div>
-                            )}
-                            {messages.map((msg) => {
-                                const isMe = msg.user === myAnonName;
-                                return (
-                                    <div key={msg.id} className={`flex gap-4 ${isMe ? 'flex-row-reverse' : ''}`}>
-                                        <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-sm border border-white" style={{ background: `linear-gradient(135deg, ${theme.progressTrack}, ${theme.highlight}30)` }}>
-                                            <User className="w-5 h-5" style={{ color: theme.secondaryText }} />
+                                <>
+                                    {isLoadingMessages && messages.length === 0 && (
+                                        <div className="text-center py-10"><RefreshCcw className="w-6 h-6 animate-spin mx-auto" style={{ color: theme.highlight }} /></div>
+                                    )}
+                                    {messages.length === 0 && !isLoadingMessages && (
+                                        <div className="text-center py-20" style={{ color: theme.secondaryText }}>
+                                            <MessageCircle className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                                            <p className="font-medium">No messages yet</p>
+                                            <p className="text-xs mt-1">Be the first to start a conversation!</p>
                                         </div>
-                                        <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                                            <div className="flex items-center gap-2 mb-1 px-1">
-                                                <span className="font-bold text-xs" style={{ color: theme.primaryText }}>{msg.user}</span>
-                                                <span className="text-[10px]" style={{ color: theme.secondaryText }}>{msg.time}</span>
-                                            </div>
-                                            <div className={`p-3 rounded-2xl shadow-sm max-w-md text-sm leading-relaxed ${isMe ? 'rounded-tr-none' : 'rounded-tl-none'}`}
-                                                style={{
-                                                    backgroundColor: isMe ? theme.highlight : theme.cardBg,
-                                                    color: isMe ? 'white' : theme.primaryText,
-                                                    border: isMe ? 'none' : `1px solid ${theme.progressTrack}`,
-                                                }}
-                                            >
-                                                {msg.text}
-                                            </div>
-                                            {msg.tags && msg.tags.length > 0 && (
-                                                <div className="flex gap-1 mt-1 px-1">
-                                                    {msg.tags.map((tag: string, i: number) => (
-                                                        <span key={i} className="text-[9px] px-1.5 py-0.5 rounded-full" style={{ backgroundColor: theme.highlight + '15', color: theme.highlight }}>{tag}</span>
-                                                    ))}
+                                    )}
+                                    {messages.map((msg) => {
+                                        const isMe = msg.user === myAnonName;
+                                        return (
+                                            <div key={msg.id} className={`flex gap-4 ${isMe ? 'flex-row-reverse' : ''}`}>
+                                                <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-sm border border-white" style={{ background: `linear-gradient(135deg, ${theme.progressTrack}, ${theme.highlight}30)` }}>
+                                                    <User className="w-5 h-5" style={{ color: theme.secondaryText }} />
                                                 </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                            <div ref={messagesEndRef} />
-                            </>
+                                                <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                                                    <div className="flex items-center gap-2 mb-1 px-1">
+                                                        <span className="font-bold text-xs" style={{ color: theme.primaryText }}>{msg.user}</span>
+                                                        <span className="text-[10px]" style={{ color: theme.secondaryText }}>{msg.time}</span>
+                                                    </div>
+                                                    <div className={`p-3 rounded-2xl shadow-sm max-w-md text-sm leading-relaxed ${isMe ? 'rounded-tr-none' : 'rounded-tl-none'}`}
+                                                        style={{
+                                                            backgroundColor: isMe ? theme.highlight : theme.cardBg,
+                                                            color: isMe ? 'white' : theme.primaryText,
+                                                            border: isMe ? 'none' : `1px solid ${theme.progressTrack}`,
+                                                        }}
+                                                    >
+                                                        {msg.text}
+                                                    </div>
+                                                    {msg.tags && msg.tags.length > 0 && (
+                                                        <div className="flex gap-1 mt-1 px-1">
+                                                            {msg.tags.map((tag: string, i: number) => (
+                                                                <span key={i} className="text-[9px] px-1.5 py-0.5 rounded-full" style={{ backgroundColor: theme.highlight + '15', color: theme.highlight }}>{tag}</span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                    <div ref={messagesEndRef} />
+                                </>
                             )}
                         </div>
 

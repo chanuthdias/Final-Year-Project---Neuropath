@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { useStore } from '../store';
 import { Button } from './UI';
@@ -35,7 +34,7 @@ export const LogoutModal: React.FC = () => {
           <Button
             variant="secondary"
             onPress={closeLogoutModal}
-            className="!px-10 !py-3 !text-[#007bff] !border-none !shadow-lg !bg-white hover:!bg-gray-50 text-xl font-bold rounded-full min-w-[140px]"
+            className="!px-6 sm:!px-10 !py-3 !text-[#007bff] !border-none !shadow-lg !bg-white hover:!bg-gray-50 text-base sm:text-xl font-bold rounded-full min-w-[100px] sm:min-w-[140px]"
           >
             Cancel
           </Button>
@@ -45,7 +44,7 @@ export const LogoutModal: React.FC = () => {
               closeLogoutModal();
               logout();
             }}
-            className="!px-10 !py-3 !text-white !bg-[#007bff] !shadow-lg text-xl font-bold rounded-full min-w-[140px] hover:!bg-blue-600"
+            className="!px-6 sm:!px-10 !py-3 !text-white !bg-[#007bff] !shadow-lg text-base sm:text-xl font-bold rounded-full min-w-[100px] sm:min-w-[140px] hover:!bg-blue-600"
           >
             Logout
           </Button>

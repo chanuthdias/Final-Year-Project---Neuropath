@@ -192,7 +192,7 @@ export const Summary: React.FC = () => {
                                 {/* ── Key Metrics Grid ── */}
                                 <div style={{ marginBottom: '28px' }}>
                                     <div style={{ fontSize: '13px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#374151', marginBottom: '14px' }}>Performance Overview</div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" style={{}}>
                                         {[
                                             { label: 'Lessons Done', value: dashboardStats.completedTasks, sub: `of ${totalCourses} total`, color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
                                             { label: 'Focus Time', value: `${dashboardStats.focusTimeToday}m`, sub: `/ ${dashboardStats.focusGoalMinutes}m goal`, color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },

@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore } from '../store';
 import { Bot, X, Send, RefreshCcw, Minimize2, History, Trash2, Plus, ChevronLeft, Pencil } from 'lucide-react';
@@ -37,7 +36,7 @@ export const ChatWidget: React.FC = () => {
     try {
       const saved = localStorage.getItem(LS_CURRENT_MESSAGES);
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch { }
     return [];
   });
   const [inputValue, setInputValue] = useState('');
@@ -47,7 +46,7 @@ export const ChatWidget: React.FC = () => {
     try {
       const saved = localStorage.getItem(LS_CHAT_SESSIONS);
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch { }
     return [];
   });
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(() => {
@@ -139,7 +138,7 @@ export const ChatWidget: React.FC = () => {
         setChatSessions(merged);
         localStorage.setItem(LS_CHAT_SESSIONS, JSON.stringify(merged));
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   const saveToDB = useCallback(async (msgs: Message[], forcedTitle?: string) => {
@@ -170,11 +169,11 @@ export const ChatWidget: React.FC = () => {
     if (!title || title.trim() === session.title) return;
     const updatedSession = { ...session, title: title.trim(), updatedAt: new Date().toISOString() };
     upsertSessionLocal(updatedSession);
-    try { await api.saveChatSession(session.sessionId, session.messages, title.trim()); } catch {}
+    try { await api.saveChatSession(session.sessionId, session.messages, title.trim()); } catch { }
   };
 
   const deleteSession = async (sessionId: string) => {
-    try { await api.deleteChatSession(sessionId); } catch {}
+    try { await api.deleteChatSession(sessionId); } catch { }
     const updated = chatSessions.filter(s => s.sessionId !== sessionId);
     setChatSessions(updated);
     localStorage.setItem(LS_CHAT_SESSIONS, JSON.stringify(updated));
@@ -225,7 +224,7 @@ export const ChatWidget: React.FC = () => {
           if (isTTSEnabled) speak(fullText, true);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   const handleSendMessage = async (text: string = inputValue) => {
@@ -306,14 +305,14 @@ export const ChatWidget: React.FC = () => {
       <button
         id="chat-widget-btn"
         onClick={toggleChatWidget}
-        className="fixed bottom-6 right-6 z-[60] w-14 h-14 rounded-full shadow-xl flex items-center justify-center transition-all duration-300 hover:scale-105"
-        style={{ backgroundColor: isChatWidgetOpen ? '#EF4444' : theme.highlight }}
+        className="fixed z-[60] w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-xl flex items-center justify-center transition-all duration-300 hover:scale-105"
+        style={{ backgroundColor: isChatWidgetOpen ? '#EF4444' : theme.highlight, bottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))', right: '1.5rem' }}
       >
-        {isChatWidgetOpen ? <X className="text-white w-7 h-7" /> : <Bot className="text-white w-7 h-7" />}
+        {isChatWidgetOpen ? <X className="text-white w-6 h-6 sm:w-7 sm:h-7" /> : <Bot className="text-white w-6 h-6 sm:w-7 sm:h-7" />}
       </button>
 
       {isChatWidgetOpen && (
-        <div className="fixed bottom-24 right-3 sm:right-6 w-[calc(100vw-1.5rem)] sm:w-[90vw] md:w-[420px] h-[70vh] max-h-[620px] rounded-2xl shadow-2xl z-[50] flex flex-col overflow-hidden animate-in slide-in-from-bottom-10 fade-in duration-300 border ring-1 ring-black/5" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+        <div className="fixed right-2 sm:right-6 w-[calc(100vw-1rem)] sm:w-[90vw] md:w-[420px] h-[65vh] sm:h-[70vh] max-h-[620px] rounded-2xl shadow-2xl z-[50] flex flex-col overflow-hidden animate-in slide-in-from-bottom-10 fade-in duration-300 border ring-1 ring-black/5" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack, bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}>
 
           {/* Header */}
           <div className="p-4 flex justify-between items-center text-white shrink-0 shadow-sm" style={{ background: `linear-gradient(135deg, ${theme.highlight}, ${theme.highlight}dd)` }}>

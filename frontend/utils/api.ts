@@ -86,6 +86,13 @@ export const api = {
     return await parseJsonResponse(response);
   },
 
+  rotateGlobalKeys: async () => {
+    const response = await fetch(`${API_URL}/auth/rotate-global-keys`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    });
+    return await parseJsonResponse(response);
+  },
+
   resetPassword: async (newPassword: string) => {
     const response = await fetch(`${API_URL}/auth/reset-password`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -255,6 +262,13 @@ export const api = {
   },
 
   // ===== PEER CHAT =====
+  getPeerChatSpaces: async (): Promise<any[]> => {
+    const response = await fetch(`${API_URL}/peer-chat/spaces`, {
+      method: 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    });
+    return await parseJsonResponse(response);
+  },
+
   getPeerMessages: async (space: string): Promise<any[]> => {
     const response = await fetch(`${API_URL}/peer-chat/messages/${encodeURIComponent(space)}`, {
       method: 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'include',

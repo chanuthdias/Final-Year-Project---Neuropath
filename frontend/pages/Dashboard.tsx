@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import {
@@ -168,8 +167,8 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-       
-        
+
+
       </div>
 
       {/* Badges Section */}
@@ -178,7 +177,7 @@ export const Dashboard: React.FC = () => {
           <Award className="w-5 h-5 text-amber-500" />
           <h3 className="font-bold text-lg" style={{ color: theme.primaryText }}>Achievements & Badges</h3>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
           {achievements.map((badge) => {
             const Icon = ICON_MAP[badge.icon] || Award;
             return (
@@ -210,15 +209,15 @@ export const Dashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-between items-center mb-4">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
             <div>
-              <h2 className="text-2xl font-bold" style={{ color: theme.primaryText }}>Continue Learning</h2>
+              <h2 className="text-xl sm:text-2xl font-bold" style={{ color: theme.primaryText }}>Continue Learning</h2>
               <p className="text-sm font-medium" style={{ color: theme.secondaryText }}>Pick up where you left off</p>
             </div>
-            <Button variant="outline" onPress={() => resumeCourse(activeCourse.id)} className="!py-2 !px-4 text-sm whitespace-nowrap !rounded-lg w-full md:w-auto">{activeCourse.progress >= 100 ? 'Start Again' : 'Start Now'}</Button>
+            <Button variant="outline" onPress={() => resumeCourse(activeCourse.id)} className="!py-2 !px-4 text-sm whitespace-nowrap !rounded-lg">{activeCourse.progress >= 100 ? 'Start Again' : 'Start Now'}</Button>
           </div>
-          <div className="flex gap-6 items-center cursor-pointer" onClick={() => resumeCourse(activeCourse.id)}>
-            <div className="w-32 h-20 rounded-xl overflow-hidden shadow-sm shrink-0">
+          <div className="flex gap-3 sm:gap-6 items-center cursor-pointer" onClick={() => resumeCourse(activeCourse.id)}>
+            <div className="w-20 h-14 sm:w-32 sm:h-20 rounded-xl overflow-hidden shadow-sm shrink-0">
               <img src={activeCourse.thumbnail} alt={activeCourse.title} className="w-full h-full object-cover" />
             </div>
             <div className="flex-1 flex flex-col gap-2">
@@ -233,13 +232,13 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl p-10 border shadow-md flex flex-col items-center justify-center text-center gap-6" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+        <div className="rounded-2xl p-6 sm:p-10 border shadow-md flex flex-col items-center justify-center text-center gap-4 sm:gap-6" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
           <div className="w-16 h-16 rounded-full flex items-center justify-center bg-blue-50"><TargetIcon className="w-8 h-8 text-[#007bff]" /></div>
           <div>
-            <h2 className="text-2xl font-bold mb-2" style={{ color: theme.primaryText }}>Ready to start?</h2>
-            <p className="text-gray-500 max-w-md mx-auto">Choose topics from our curated list and begin your path.</p>
+            <h2 className="text-xl sm:text-2xl font-bold mb-2" style={{ color: theme.primaryText }}>Ready to start?</h2>
+            <p className="text-gray-500 max-w-md mx-auto text-sm sm:text-base">Choose topics from our curated list and begin your path.</p>
           </div>
-          <Button className="!px-8 !py-4 text-lg !rounded-full shadow-lg" onPress={() => setShowSubjectModal(true)}>
+          <Button className="!px-6 sm:!px-8 !py-3 sm:!py-4 text-base sm:text-lg !rounded-full shadow-lg" onPress={() => setShowSubjectModal(true)}>
             Start Learning Path <ArrowRight className="ml-2 w-5 h-5" />
           </Button>
         </div>
@@ -254,15 +253,15 @@ export const Dashboard: React.FC = () => {
       {showSubjectModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in">
           <div className="bg-white rounded-[30px] w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl relative overflow-hidden">
-            <div className="p-6 border-b flex justify-between items-center bg-gray-50">
+            <div className="p-4 sm:p-6 border-b flex justify-between items-center bg-gray-50">
               <div>
-                <h2 className="text-2xl font-bold text-gray-900">Customize Your Learning Path</h2>
+                <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Customize Your Learning Path</h2>
                 <p className="text-gray-500 text-sm">Select categories to learn.</p>
               </div>
               <button onClick={() => { setShowSubjectModal(false); setSelectedCategoryIds([]); }} className="p-2 hover:bg-gray-200 rounded-full"><X className="w-6 h-6 text-gray-500" /></button>
             </div>
-            <div className="flex-1 flex overflow-hidden">
-              <div className="w-1/3 border-r overflow-y-auto p-4 bg-gray-50/50">
+            <div className="flex-1 flex flex-col sm:flex-row overflow-hidden">
+              <div className="w-full sm:w-1/3 border-b sm:border-b-0 sm:border-r overflow-y-auto p-4 bg-gray-50/50 max-h-[40vh] sm:max-h-none">
                 <div className="space-y-2">
                   {SUBJECTS.map((subject) => {
                     const isSelected = selectedCategoryIds.includes(subject.id);
@@ -280,8 +279,8 @@ export const Dashboard: React.FC = () => {
                   })}
                 </div>
               </div>
-              <div className="w-2/3 flex flex-col h-full bg-white">
-                <div className="flex-1 p-8 overflow-y-auto">
+              <div className="flex-1 w-full sm:w-2/3 flex flex-col h-full bg-white">
+                <div className="flex-1 p-4 sm:p-8 overflow-y-auto">
                   {viewingSubject ? (
                     <div>
                       <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2"><BookOpen className="w-5 h-5 text-[#007bff]" /> Modules in {viewingSubject.name}</h3>

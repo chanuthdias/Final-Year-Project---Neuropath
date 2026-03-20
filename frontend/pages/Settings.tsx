@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import { useStore, AccessibilitySettings } from '../store';
 import { DashboardLayout } from '../components/DashboardLayout';
@@ -110,31 +109,31 @@ export const Settings: React.FC = () => {
             <div className="min-h-screen flex flex-col bg-[#f3f4f6]" style={{ minHeight: '100vh' }}>
 
                 {/* Header — sticky so it's always accessible */}
-                <div className="bg-[#007bff] text-white p-4 shadow-md flex justify-between items-center z-20 sticky top-0">
-                    <div className="flex items-center gap-3">
-                        <Zap className="w-6 h-6 fill-yellow-400 text-yellow-400" />
+                <div className="bg-[#007bff] text-white p-3 sm:p-4 shadow-md flex justify-between items-center z-20 sticky top-0 gap-2">
+                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                        <Zap className="w-5 h-5 sm:w-6 sm:h-6 fill-yellow-400 text-yellow-400" />
                         <div>
-                            <h1 className="text-lg font-bold leading-none">Accessibility & Safety</h1>
-                            <p className="text-xs text-blue-100">Customize your viewing experience</p>
+                            <h1 className="text-sm sm:text-lg font-bold leading-none">Accessibility & Safety</h1>
+                            <p className="text-[10px] sm:text-xs text-blue-100">Customize your experience</p>
                         </div>
                     </div>
-                    <div className="flex gap-2 flex-wrap justify-end">
+                    <div className="flex gap-1 sm:gap-2 flex-wrap justify-end">
                         <Button
                             variant="ghost"
                             onPress={resetLearningProfile}
-                            className="!text-white !bg-white/10 hover:!bg-white/20 !py-2 !px-4 text-xs gap-2"
+                            className="!text-white !bg-white/10 hover:!bg-white/20 !py-1.5 sm:!py-2 !px-2 sm:!px-4 text-[10px] sm:text-xs gap-1 sm:gap-2"
                         >
-                            <RefreshCcw className="w-4 h-4" /> Recalculate Path
+                            <RefreshCcw className="w-3 h-3 sm:w-4 sm:h-4" /> <span className="hidden sm:inline">Recalculate Path</span><span className="sm:hidden">Recalc</span>
                         </Button>
                         <Button
                             variant="ghost"
                             onPress={resetAccessibilitySettings}
-                            className="!text-white !bg-white/10 hover:!bg-white/20 !py-2 !px-4 text-xs gap-2"
+                            className="!text-white !bg-white/10 hover:!bg-white/20 !py-1.5 sm:!py-2 !px-2 sm:!px-4 text-[10px] sm:text-xs gap-1 sm:gap-2"
                         >
-                            <RefreshCcw className="w-4 h-4" /> Reset to Defaults
+                            <RefreshCcw className="w-3 h-3 sm:w-4 sm:h-4" /> Reset
                         </Button>
-                        <button onClick={() => setScreen('dashboard')} aria-label="Close Settings" className="p-2 hover:bg-white/20 rounded-full transition-colors">
-                            <X className="w-6 h-6" />
+                        <button onClick={() => setScreen('dashboard')} aria-label="Close Settings" className="p-1.5 sm:p-2 hover:bg-white/20 rounded-full transition-colors">
+                            <X className="w-5 h-5 sm:w-6 sm:h-6" />
                         </button>
                     </div>
                 </div>
