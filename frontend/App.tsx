@@ -1,4 +1,3 @@
-
 import React, { useEffect } from 'react';
 import { Login } from './pages/Login';
 import { Signup } from './pages/Signup';
@@ -181,7 +180,7 @@ const App: React.FC = () => {
   const getFilterStyle = (): React.CSSProperties => {
     const { contrast, saturation, invertColors, brightness } = accessibilitySettings;
     const filters: string[] = [];
-    
+
     if (brightness && brightness !== 100) {
       filters.push(`brightness(${brightness / 100})`);
     }
@@ -201,7 +200,7 @@ const App: React.FC = () => {
     } else if (saturation === 'low') {
       filters.push('saturate(0.5)');
     }
-    
+
     return filters.length > 0 ? { filter: filters.join(' ') } : {};
   };
 
@@ -221,15 +220,15 @@ const App: React.FC = () => {
       className={globalClasses}
       style={{
         ...getFilterStyle(),
-        transform: accessibilitySettings.contentScaling !== 100 ? `scale(${accessibilitySettings.contentScaling / 100})` : 'none',
-        transformOrigin: 'top left',
-        width: accessibilitySettings.contentScaling !== 100 ? `${100 * (100 / accessibilitySettings.contentScaling)}%` : '100%',
-        height: accessibilitySettings.contentScaling !== 100 ? `${100 * (100 / accessibilitySettings.contentScaling)}%` : '100%',
         fontSize: accessibilitySettings.fontSize !== 100 ? `${accessibilitySettings.fontSize}%` : undefined,
         lineHeight: `${accessibilitySettings.lineHeight / 100}`,
         letterSpacing: `${accessibilitySettings.letterSpacing === 100 ? 'normal' : (accessibilitySettings.letterSpacing - 100) / 1000 + 'em'}`,
+        minHeight: '100dvh',
+        overflowX: 'hidden',
         // @ts-ignore
         '--animation-speed': `${1 / (accessibilitySettings.animationSpeed || 1)}`,
+        // @ts-ignore — pass content scaling as a CSS variable so DashboardLayout can apply it to content only
+        '--content-scaling': accessibilitySettings.contentScaling !== 100 ? accessibilitySettings.contentScaling / 100 : 1,
       }}
     >
       <SensorySafety />
@@ -247,7 +246,7 @@ const App: React.FC = () => {
 
       <div
         key={currentScreen}
-        className="animate-in fade-in slide-in-from-bottom-2 duration-500 w-full h-full"
+        className="animate-in fade-in slide-in-from-bottom-2 duration-500 w-full min-h-screen overflow-x-hidden"
         style={{ animationDuration: `calc(500ms * var(--animation-speed, 1))` }}
       >
         {renderScreen()}

@@ -353,30 +353,151 @@
       }
     }
 
-    /* Print Styles */
+    /* Print Styles — Professional PDF Export */
     @media print {
-      body {
-        background-color: white;
-        color: black;
+      /* Reset everything */
+      html, body, #root, #app-wrapper {
+        height: auto !important;
+        overflow: visible !important;
+        background: white !important;
+        zoom: 1 !important;
+        font-size: 100% !important;
+        line-height: 1.4 !important;
+        letter-spacing: normal !important;
+        filter: none !important;
+        -webkit-filter: none !important;
       }
 
-      .no-print {
+      * {
+        animation: none !important;
+        transition: none !important;
+        box-shadow: none !important;
+        text-shadow: none !important;
+      }
+
+      body {
+        background-color: white !important;
+        color: #111827 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        color-adjust: exact !important;
+      }
+
+      @page {
+        size: A4;
+        margin: 12mm 14mm;
+      }
+
+      /* Hide all navigation, overlays, interactive elements */
+      .no-print,
+      nav,
+      [class*="Sidebar"],
+      [class*="ChatWidget"],
+      [class*="FairnessWidget"],
+      [class*="TopHeader"],
+      [class*="LogoutModal"],
+      [class*="Toast"],
+      [class*="Confetti"],
+      [class*="PWA"],
+      [class*="SensorySafety"],
+      [class*="CrisisSupport"],
+      [class*="OnboardingTour"],
+      button:not(.print-keep),
+      [class*="fixed"],
+      [class*="sticky"]:not(.print-surface) {
         display: none !important;
       }
 
+      /* Show print-only elements */
       .print-only {
         display: block !important;
       }
 
-      #app-wrapper {
-        overflow: visible !important;
-        height: auto !important;
+      /* Report surface — full width, clean look */
+      .print-surface {
+        width: 100% !important;
+        max-width: 100% !important;
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        margin: 0 !important;
       }
 
-      .page-break {
-        page-break-after: always;
+      .print-page {
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+
+      /* Layout: remove flex/grid dashboard wrappers, go full width */
+      .print-page > div {
+        display: block !important;
+        grid-template-columns: 1fr !important;
+      }
+
+      .print-page .lg\\:col-span-2 {
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+
+      /* Keep colors in PDF output */
+      .pdf-header {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      /* Prevent awkward page breaks */
+      .print-break-avoid {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      table {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      /* Clean up report card internals */
+      #printable-report {
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+
+      /* Ensure stat metric backgrounds print correctly */
+      #printable-report [style*="backgroundColor"] {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      /* Progress bars print with color */
+      div[style*="borderRadius: '999px'"] {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      /* Override any zoom/transform from accessibility */
+      #app-wrapper * {
+        zoom: 1 !important;
       }
     }
+
+    @media print {
+      .no-print { display: none !important; }
+      .print-only, .print-surface { width: 100% !important; max-width: 100% !important; box-shadow: none !important; border: none !important; }
+      .print-page { padding: 0 !important; margin: 0 !important; }
+    }
+
   </style>
   <script type="importmap">
 {
@@ -402,7 +523,19 @@
 }
 </script>
   <link rel="stylesheet" href="/index.css">
-</head>
+
+    <style>
+      html, body, #root { min-height: 100%; width: 100%; overflow-x: hidden; }
+      * { box-sizing: border-box; }
+      img, video, canvas, iframe { max-width: 100%; }
+      .responsive-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+      @media (max-width: 768px) {
+        .mobile-stack { flex-direction: column !important; }
+        .mobile-full { width: 100% !important; max-width: 100% !important; }
+        #chat-widget-btn { right: 1rem !important; bottom: 1rem !important; }
+      }
+    </style>
+  </head>
 
 <body>
   <div id="root"></div>

@@ -7,7 +7,6 @@ from app.core.security import require_reset_guard
 from app.db.mongodb import get_database
 from app.services.crypto_service import decrypt
 from app.services.learning_path_service import generate_learning_path_payload
-from app.services.lesson_support_service import duration_text_to_seconds, generate_transcript_segments, generate_video_quiz
 
 router = APIRouter(prefix="/learning-path", tags=["learning-path"])
 
@@ -19,6 +18,33 @@ async def get_current_learning_path(
 ):
     doc = await db.learning_paths.find_one({"email": user["email"]}, {"_id": 0})
     return doc or {"journeyTitle": "", "summary": "", "selectedFocus": [], "recommendedJourneys": [], "lessons": []}
+
+
+@router.get("/all-progress")
+async def get_all_lesson_progress(
+    user: dict = Depends(require_reset_guard),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    """Return all lesson progress records for the current user."""
+    cursor = db.lesson_progress.find({"email": user["email"]}, {"_id": 0})
+    docs = await cursor.to_list(length=500)
+    # Also check the 'progress' collection for backward compatibility
+    cursor2 = db.progress.find({"email": user["email"]}, {"_id": 0})
+    docs2 = await cursor2.to_list(length=500)
+    # Merge, preferring lesson_progress entries by lessonId/videoId
+    seen = set()
+    merged = []
+    for d in docs:
+        key = d.get("lessonId") or d.get("videoId", "")
+        if key and key not in seen:
+            seen.add(key)
+            merged.append(d)
+    for d in docs2:
+        key = d.get("videoId") or d.get("lessonId", "")
+        if key and key not in seen:
+            seen.add(key)
+            merged.append(d)
+    return {"progress": merged}
 
 
 @router.post("/generate")
@@ -54,88 +80,37 @@ async def generate_learning_path(
     return data
 
 
-@router.get("/lesson-progress/{lesson_id}")
-async def get_lesson_progress(
-    lesson_id: str,
+@router.get("/progress/{video_id}")
+async def get_video_progress(
+    video_id: str,
     user: dict = Depends(require_reset_guard),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
-    doc = await db.lesson_progress.find_one({"email": user["email"], "lessonId": lesson_id}, {"_id": 0, "email": 0})
-    return doc or {"lessonId": lesson_id, "currentSeconds": 0, "durationSeconds": 0, "completed": False}
+    # Check both collections for backward compatibility
+    doc = await db.lesson_progress.find_one({"email": user["email"], "lessonId": video_id}, {"_id": 0})
+    if not doc:
+        doc = await db.progress.find_one({"email": user["email"], "videoId": video_id}, {"_id": 0})
+    return doc or {"videoId": video_id, "timestamp": 0, "lastWatched": None}
 
 
-@router.post("/lesson-progress/{lesson_id}")
-async def save_lesson_progress(
-    lesson_id: str,
+@router.post("/progress/{video_id}")
+async def save_video_progress(
+    video_id: str,
     payload: dict,
     user: dict = Depends(require_reset_guard),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
-    data = {
-        "email": user["email"],
-        "lessonId": lesson_id,
-        "currentSeconds": max(0, int(payload.get("currentSeconds", 0) or 0)),
-        "durationSeconds": max(0, int(payload.get("durationSeconds", 0) or 0)),
-        "completed": bool(payload.get("completed", False)),
-        "updatedAt": datetime.now(timezone.utc),
-    }
-    await db.lesson_progress.update_one({"email": user["email"], "lessonId": lesson_id}, {"$set": data}, upsert=True)
-    return {k: v for k, v in data.items() if k not in {"email", "updatedAt"}}
-
-
-@router.get("/lesson-transcript/{lesson_id}")
-async def get_lesson_transcript(
-    lesson_id: str,
-    title: str,
-    description: str = "",
-    channel_title: str = "",
-    duration_seconds: int = 0,
-    duration: str = "",
-    user: dict = Depends(require_reset_guard),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-):
-    cached = await db.lesson_assets.find_one({"email": user["email"], "lessonId": lesson_id, "kind": "transcript"}, {"_id": 0, "email": 0})
-    if cached and cached.get("segments"):
-        return cached
-    if not duration_seconds:
-        duration_seconds = duration_text_to_seconds(duration)
-    segments = await generate_transcript_segments(title=title, description=description, channel_title=channel_title, duration_seconds=duration_seconds)
+    timestamp = max(0, float(payload.get("timestamp", 0)))
     doc = {
         "email": user["email"],
-        "lessonId": lesson_id,
-        "kind": "transcript",
-        "durationSeconds": duration_seconds,
-        "segments": segments,
-        "updatedAt": datetime.now(timezone.utc),
+        "userId": str(user.get("_id")),
+        "videoId": video_id,
+        "lessonId": video_id,
+        "timestamp": timestamp,
+        "lastWatched": datetime.now(timezone.utc),
+        "title": payload.get("title", ""),
     }
-    await db.lesson_assets.update_one({"email": user["email"], "lessonId": lesson_id, "kind": "transcript"}, {"$set": doc}, upsert=True)
-    return {k: v for k, v in doc.items() if k not in {"email", "updatedAt"}}
-
-
-@router.post("/lesson-quiz")
-async def get_lesson_quiz(
-    payload: dict,
-    user: dict = Depends(require_reset_guard),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-):
-    lesson_id = payload.get("lessonId") or payload.get("id")
-    if not lesson_id:
-        raise HTTPException(status_code=400, detail="lessonId is required")
-    title = payload.get("title", "Lesson")
-    description = payload.get("description", "")
-    duration_seconds = int(payload.get("durationSeconds", 0) or 0)
-    transcript_segments = payload.get("transcript") or []
-    cached = await db.lesson_assets.find_one({"email": user["email"], "lessonId": lesson_id, "kind": "quiz", "durationSeconds": duration_seconds}, {"_id": 0, "email": 0})
-    if cached and cached.get("questions"):
-        return cached
-    questions = await generate_video_quiz(title=title, description=description, duration_seconds=duration_seconds, transcript_segments=transcript_segments)
-    doc = {
-        "email": user["email"],
-        "lessonId": lesson_id,
-        "kind": "quiz",
-        "durationSeconds": duration_seconds,
-        "questions": questions,
-        "updatedAt": datetime.now(timezone.utc),
-    }
-    await db.lesson_assets.update_one({"email": user["email"], "lessonId": lesson_id, "kind": "quiz", "durationSeconds": duration_seconds}, {"$set": doc}, upsert=True)
-    return {k: v for k, v in doc.items() if k not in {"email", "updatedAt"}}
+    # Save to both collections for compatibility
+    await db.progress.update_one({"email": user["email"], "videoId": video_id}, {"$set": doc}, upsert=True)
+    await db.lesson_progress.update_one({"email": user["email"], "lessonId": video_id}, {"$set": doc}, upsert=True)
+    return {"success": True, "videoId": video_id, "timestamp": timestamp}

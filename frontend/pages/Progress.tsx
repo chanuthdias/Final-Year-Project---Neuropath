@@ -85,13 +85,13 @@ export const Progress: React.FC = () => {
   // Real skill scores from report or computed from stats
   const skills = report?.skillScores && Object.keys(report.skillScores).length > 0
     ? Object.entries(report.skillScores).map(([name, score]: [string, any]) => ({
-        name, score: score || 0, target: 90, color: theme.highlight
-      }))
+      name, score: score || 0, target: 90, color: theme.highlight
+    }))
     : [
-        { name: 'Consistency', score: Math.min(100, dashboardStats.learningStreak * 10), target: 90, color: theme.highlight },
-        { name: 'Focus', score: focusPercentage, target: 85, color: theme.progressBar },
-        { name: 'Completion Rate', score: dashboardStats.completedTasks > 0 ? Math.min(100, Math.round(dashboardStats.completedTasks / Math.max(1, dashboardStats.activeModules) * 100)) : 0, target: 80, color: theme.icon },
-      ];
+      { name: 'Consistency', score: Math.min(100, dashboardStats.learningStreak * 10), target: 90, color: theme.highlight },
+      { name: 'Focus', score: focusPercentage, target: 85, color: theme.progressBar },
+      { name: 'Completion Rate', score: dashboardStats.completedTasks > 0 ? Math.min(100, Math.round(dashboardStats.completedTasks / Math.max(1, dashboardStats.activeModules) * 100)) : 0, target: 80, color: theme.icon },
+    ];
 
   // Real achievements
   const displayAchievements = achievements.filter(a => a.unlockedAt).slice(0, 6);
@@ -102,14 +102,16 @@ export const Progress: React.FC = () => {
   return (
     <DashboardLayout>
       <div className="mb-8 animate-in slide-in-from-top fade-in duration-700">
-        <div className="flex justify-between items-start">
+        <div className="flex flex-col sm:flex-row justify-between items-start gap-3 no-print">
           <div>
             <h1 className="text-3xl font-bold mb-1" style={{ color: theme.primaryText }}>Your Progress</h1>
             <p className="text-lg" style={{ color: theme.secondaryText }}>Track your growth and milestones</p>
           </div>
-          <Button variant="secondary" onPress={loadProgressReport} className="!rounded-full !py-2 !px-4 text-sm gap-2">
-            <RefreshCcw className="w-4 h-4" /> Refresh
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" onPress={loadProgressReport} className="!rounded-full !py-2 !px-4 text-sm gap-2">
+              <RefreshCcw className="w-4 h-4" /> Refresh
+            </Button>
+          </div>
         </div>
       </div>
 

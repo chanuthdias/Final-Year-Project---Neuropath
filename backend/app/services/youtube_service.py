@@ -1,9 +1,15 @@
 import html
 import re
+
 import httpx
 from app.core.config import get_settings
 
 settings = get_settings()
+
+DEFAULT_HEADERS = {
+    "User-Agent": "NeuroPath/1.0 (educational app; contact: support@example.com)",
+    "Accept": "application/json",
+}
 
 
 async def search_youtube_videos(query: str, max_results: int = 12, neuro_type: str | None = None) -> list[dict]:
@@ -24,7 +30,7 @@ async def search_youtube_videos(query: str, max_results: int = 12, neuro_type: s
     print(f"[YouTube] Searching: '{search_query}'")
 
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(timeout=15.0, headers=DEFAULT_HEADERS, follow_redirects=True) as client:
             # Single search call
             resp = await client.get("https://www.googleapis.com/youtube/v3/search", params={
                 "part": "snippet", "maxResults": max_results + 3,
@@ -33,7 +39,7 @@ async def search_youtube_videos(query: str, max_results: int = 12, neuro_type: s
             })
 
             if resp.status_code == 403:
-                print(f"[YouTube] QUOTA EXCEEDED or FORBIDDEN: {resp.text[:200]}")
+                print("[YouTube] Quota exceeded or forbidden on search call; returning no videos.")
                 return []
             resp.raise_for_status()
 
@@ -51,7 +57,7 @@ async def search_youtube_videos(query: str, max_results: int = 12, neuro_type: s
                 "part": "contentDetails,snippet", "id": video_ids, "key": settings.youtube_api_key,
             })
             if detail.status_code == 403:
-                print(f"[YouTube] QUOTA EXCEEDED on details call")
+                print("[YouTube] Quota exceeded on details call; returning basic results without durations.")
                 # Return basic results without duration filtering
                 return [{
                     "id": i["id"]["videoId"],
@@ -61,7 +67,6 @@ async def search_youtube_videos(query: str, max_results: int = 12, neuro_type: s
                     "channelTitle": i["snippet"].get("channelTitle", ""),
                     "publishTime": i["snippet"].get("publishTime", ""),
                     "duration": "",
-                    "durationSeconds": 0,
                 } for i in items if i.get("id", {}).get("videoId")][:max_results]
 
             detail.raise_for_status()
@@ -79,7 +84,6 @@ async def search_youtube_videos(query: str, max_results: int = 12, neuro_type: s
                     "channelTitle": s.get("channelTitle", ""),
                     "publishTime": s.get("publishedAt", ""),
                     "duration": _format_duration(dur),
-                    "durationSeconds": dur,
                 })
             print(f"[YouTube] Returning {len(results)} videos after filtering")
             return results[:max_results]

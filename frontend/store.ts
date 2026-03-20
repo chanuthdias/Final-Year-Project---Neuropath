@@ -1,4 +1,3 @@
-
 import { create } from 'zustand';
 import { api } from './utils/api';
 
@@ -45,7 +44,6 @@ export interface Lesson {
   channelTitle: string;
   publishTime: string;
   duration?: string;
-  durationSeconds?: number;
   isCompleted?: boolean;
   difficulty?: 'beginner' | 'intermediate' | 'advanced';
   institution?: string;
@@ -167,6 +165,9 @@ interface Notification {
 interface AppState {
   currentScreen: Screen;
   setScreen: (screen: Screen) => void;
+  isSidebarOpen: boolean;
+  toggleSidebar: () => void;
+  closeSidebar: () => void;
 
   theme: Theme;
   pathVector: PathVector;
@@ -284,6 +285,7 @@ interface AppState {
   recommendedJourneys: { title: string; query: string; reason: string }[];
   updateLearningPreferences: (subjects: string[], comments: string) => void;
   generateLearningPathFromPreferences: (subjects: string[], comments: string) => Promise<void>;
+  resetLearningProfile: () => Promise<void>;
   activeCourse: ActiveCourse | null;
   startedCourses: ActiveCourse[];
   startCourse: (course: ActiveCourse) => void;
@@ -296,7 +298,7 @@ interface AppState {
   savedLessons: Lesson[];
   toggleSavedLesson: (lesson: Lesson) => void;
   bookmarks: string[];
-  toggleBookmark: (lessonId: string) => void;
+  toggleBookmark: (lessonId: string, lesson?: Lesson) => void;
   lessonNotes: Record<string, string>;
   updateLessonNote: (videoId: string, note: string) => void;
   completeLesson: (videoId: string) => void;
@@ -366,9 +368,115 @@ const hasCompletedOnboarding = (pathVector: any) => {
   return !!pathVector && typeof pathVector === 'object' && Object.keys(pathVector).length > 0;
 };
 
+/**
+ * Fetches user's learning path, lesson progress, completed videos, and stats
+ * from the backend and restores them into both the store and localStorage.
+ * This ensures data persists across logout/login cycles.
+ */
+const restoreUserDataFromBackend = async (set: any, get: any) => {
+  try {
+    // 1. Fetch learning path (courses, journeys, selected focus)
+    const pathData = await api.getCurrentLearningPath();
+    if (pathData && pathData.lessons && pathData.lessons.length > 0) {
+      const lessons = (pathData.lessons || []).map((lesson: any, index: number) => ({
+        ...lesson,
+        orderIndex: lesson.orderIndex ?? index,
+        totalModules: lesson.totalModules ?? 1,
+        completedModules: lesson.completedModules ?? 0,
+        progress: lesson.progress ?? 0,
+        startedAt: lesson.startedAt || new Date().toISOString(),
+      }));
+      const sorted = [...lessons].sort((a: any, b: any) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
+      const nextCourse = sorted.find((c: any) => (c.progress || 0) < 100) || sorted[0] || null;
+
+      localStorage.setItem('neuroPath_startedCourses', JSON.stringify(sorted));
+      localStorage.setItem('neuroPath_recommendedJourneys', JSON.stringify(pathData.recommendedJourneys || []));
+      localStorage.setItem('neuroPath_selectedSubjects', JSON.stringify(pathData.selectedFocus || []));
+      if (nextCourse?.id) localStorage.setItem('neuroPath_activeCourseId', nextCourse.id);
+
+      set({
+        startedCourses: sorted,
+        activeCourse: nextCourse,
+        recommendedJourneys: pathData.recommendedJourneys || [],
+        selectedSubjects: pathData.selectedFocus || [],
+      });
+    }
+
+    // 2. Fetch all lesson progress from backend
+    try {
+      const progressData = await api.getAllLessonProgress();
+      if (progressData && progressData.progress && progressData.progress.length > 0) {
+        const videoProgressMap: Record<string, number> = {};
+        const completedVideoIds: string[] = [];
+
+        for (const p of progressData.progress) {
+          const videoId = p.lessonId || p.videoId;
+          if (!videoId) continue;
+          const currentSec = p.currentSeconds || p.timestamp || 0;
+          const durationSec = p.durationSeconds || 0;
+          videoProgressMap[videoId] = currentSec;
+
+          // Mark as completed if progress is near duration
+          if (p.completed || (durationSec > 0 && currentSec >= durationSec - 5)) {
+            completedVideoIds.push(videoId);
+          }
+        }
+
+        localStorage.setItem('neuroPath_videoProgress', JSON.stringify(videoProgressMap));
+        set({ videoProgress: videoProgressMap });
+
+        // Update startedCourses with completion status from lesson_progress
+        if (completedVideoIds.length > 0) {
+          set((state: any) => {
+            const updatedCourses = state.startedCourses.map((c: any) => {
+              if (completedVideoIds.includes(c.id)) {
+                return { ...c, progress: 100, completedModules: c.totalModules || 1, isCompleted: true };
+              }
+              return c;
+            });
+            const sorted = [...updatedCourses].sort((a: any, b: any) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
+            const nextCourse = sorted.find((c: any) => (c.progress || 0) < 100) || sorted[0] || null;
+            localStorage.setItem('neuroPath_startedCourses', JSON.stringify(sorted));
+            if (nextCourse?.id) localStorage.setItem('neuroPath_activeCourseId', nextCourse.id);
+            return { startedCourses: sorted, activeCourse: nextCourse };
+          });
+        }
+      }
+    } catch (e) { console.log("Could not fetch lesson progress from backend"); }
+
+    // 3. Fetch completed video IDs from user_stats
+    try {
+      const completedRes = await api.getDashboardStats(get().user?.email);
+      if (completedRes && completedRes.completedVideoIds && completedRes.completedVideoIds.length > 0) {
+        set((state: any) => {
+          const ids = completedRes.completedVideoIds;
+          const updatedCourses = state.startedCourses.map((c: any) => {
+            if (ids.includes(c.id)) {
+              return { ...c, progress: 100, completedModules: c.totalModules || 1, isCompleted: true };
+            }
+            return c;
+          });
+          const sorted = [...updatedCourses].sort((a: any, b: any) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
+          const nextCourse = sorted.find((c: any) => (c.progress || 0) < 100) || sorted[0] || null;
+          localStorage.setItem('neuroPath_startedCourses', JSON.stringify(sorted));
+          if (nextCourse?.id) localStorage.setItem('neuroPath_activeCourseId', nextCourse.id);
+          return { startedCourses: sorted, activeCourse: nextCourse };
+        });
+      }
+    } catch (e) { console.log("Could not fetch completed videos from stats"); }
+
+  } catch (e) {
+    console.error("Failed to restore user data from backend:", e);
+  }
+};
+
 export const useStore = create<AppState>((set, get) => ({
   currentScreen: 'login',
   setScreen: (screen) => set({ currentScreen: screen, navigatedFromResume: false }),
+
+  isSidebarOpen: false,
+  toggleSidebar: () => set((state) => ({ isSidebarOpen: !state.isSidebarOpen })),
+  closeSidebar: () => set({ isSidebarOpen: false }),
 
   theme: THEMES.ADHD,
   pathVector: DEFAULT_PATH_VECTOR,
@@ -390,6 +498,9 @@ export const useStore = create<AppState>((set, get) => ({
         if (authData.user.pathVector) {
           set({ pathVector: authData.user.pathVector });
         }
+
+        // Restore learning path, progress, and completed videos from backend
+        await restoreUserDataFromBackend(set, get);
       }
     } catch (e: any) {
       if (e.message === 'PASSWORD_RESET_REQUIRED') {
@@ -448,6 +559,18 @@ export const useStore = create<AppState>((set, get) => ({
     const savedJourneys = localStorage.getItem('neuroPath_recommendedJourneys');
     if (savedJourneys) {
       try { set({ recommendedJourneys: JSON.parse(savedJourneys) }); } catch (e) { }
+    }
+    const savedSubjects = localStorage.getItem('neuroPath_selectedSubjects');
+    if (savedSubjects) {
+      try { set({ selectedSubjects: JSON.parse(savedSubjects) }); } catch (e) { }
+    }
+    const savedComments = localStorage.getItem('neuroPath_extraLearningComments');
+    if (savedComments) {
+      try { set({ extraLearningComments: savedComments }); } catch (e) { }
+    }
+    const savedActiveCourseId = localStorage.getItem('neuroPath_activeCourseId');
+    if (savedActiveCourseId) {
+      set((state) => ({ activeCourse: state.startedCourses.find((course: any) => course.id === savedActiveCourseId) || state.activeCourse }));
     }
     const savedPresets = localStorage.getItem('neuroPath_presets');
     if (savedPresets) {
@@ -892,6 +1015,10 @@ export const useStore = create<AppState>((set, get) => ({
       if (data.user.pathVector) {
         set({ pathVector: data.user.pathVector });
       }
+
+      // Restore learning path, courses, progress from backend
+      await restoreUserDataFromBackend(set, get);
+
       const mood = get().mood;
       get().showNotification(`Welcome back, ${data.user.name}! ${mood ? 'We see you\'re feeling ' + mood : ''}`, 'success');
       get().fetchDashboardStats();
@@ -940,6 +1067,9 @@ export const useStore = create<AppState>((set, get) => ({
         set({ pathVector: data.user.pathVector });
       }
 
+      // Restore learning path, courses, progress from backend
+      await restoreUserDataFromBackend(set, get);
+
       get().showNotification(`Welcome back, ${googleUser.name}!`, 'success');
       get().fetchDashboardStats();
     } catch (err: any) {
@@ -975,6 +1105,9 @@ export const useStore = create<AppState>((set, get) => ({
 
   logout: async () => {
     await api.logout();
+    // Only clear in-memory state — NOT localStorage.
+    // User data persists in the backend (MongoDB) and will be restored on next login.
+    // localStorage acts as a local cache and will be refreshed from backend on re-login.
     set({
       user: null, currentScreen: 'login', answers: {}, googleAccessToken: null,
       currentQuestionIndex: 0, error: null, isLogoutModalOpen: false, questions: [],
@@ -985,21 +1118,6 @@ export const useStore = create<AppState>((set, get) => ({
       sessionLogs: [], overloadHistory: [], presets: [], isDictating: false, lastCompletionEvent: 0,
       fairnessHistory: [], isCrisisModalOpen: false, hasSeenTour: false, isInsightModalOpen: false
     });
-    localStorage.removeItem('neuroPath_mode');
-    localStorage.removeItem('neuroPath_settings');
-    localStorage.removeItem('neuroPath_bookmarks');
-    localStorage.removeItem('neuroPath_presets');
-    localStorage.removeItem('neuroPath_overloadHistory');
-    localStorage.removeItem('neuroPath_fairnessHistory');
-    localStorage.removeItem('neuroPath_tourCompleted');
-    localStorage.removeItem('neuroPath_savedLessons');
-    localStorage.removeItem('neuroPath_lessonNotes');
-    localStorage.removeItem('neuroPath_startedCourses');
-    localStorage.removeItem('neuroPath_recommendedJourneys');
-    localStorage.removeItem('neuroPath_videoProgress');
-    localStorage.removeItem('neuroPath_sessions');
-    localStorage.removeItem('neuroPath_vector');
-    localStorage.removeItem('neuroPath_chatSessions');
   },
 
   simulateCompromise: async () => {
@@ -1007,7 +1125,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({ currentScreen: 'reset-password' });
     get().showNotification("Account Compromised! Password reset forced.", "error");
   },
-  
+
   deleteAccount: async () => {
     try {
       await api.deleteAccount();
@@ -1062,6 +1180,9 @@ export const useStore = create<AppState>((set, get) => ({
       localStorage.removeItem('neuroPath_lessonNotes');
       localStorage.removeItem('neuroPath_startedCourses');
       localStorage.removeItem('neuroPath_recommendedJourneys');
+      localStorage.removeItem('neuroPath_selectedSubjects');
+      localStorage.removeItem('neuroPath_extraLearningComments');
+      localStorage.removeItem('neuroPath_activeCourseId');
       localStorage.removeItem('neuroPath_videoProgress');
       localStorage.removeItem('neuroPath_completedVideoIds');
       localStorage.removeItem('neuroPath_sessions');
@@ -1094,7 +1215,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (!user) return;
     try {
       const stats = await api.getDashboardStats(user.email);
-      
+
       const NEUROTYPE_DAILY_GOALS: Record<string, { min: number; max: number }> = {
         ADHD: { min: 2, max: 4 },
         ASD: { min: 2, max: 3 },
@@ -1103,11 +1224,11 @@ export const useStore = create<AppState>((set, get) => ({
         Dyscalculia: { min: 1, max: 3 },
         General: { min: 2, max: 5 },
       };
-      
+
       const neuroType = user.neuroType || 'General';
       const goalRange = NEUROTYPE_DAILY_GOALS[neuroType] || NEUROTYPE_DAILY_GOALS.General;
       const savedGoal = stats.dailyGoalTarget || (goalRange.min + Math.floor(Math.random() * (goalRange.max - goalRange.min + 1)));
-      
+
       set((state) => ({
         dashboardStats: {
           ...stats,
@@ -1136,7 +1257,11 @@ export const useStore = create<AppState>((set, get) => ({
   navigatedFromResume: false,
   acknowledgeResumeNavigation: () => set({ navigatedFromResume: false }),
   setLessonSearchQuery: (query) => set({ lessonSearchQuery: query }),
-  updateLearningPreferences: (subjects, comments) => set({ selectedSubjects: subjects, extraLearningComments: comments }),
+  updateLearningPreferences: (subjects, comments) => {
+    localStorage.setItem('neuroPath_selectedSubjects', JSON.stringify(subjects));
+    localStorage.setItem('neuroPath_extraLearningComments', comments);
+    set({ selectedSubjects: subjects, extraLearningComments: comments });
+  },
   generateLearningPathFromPreferences: async (subjects, comments) => {
     set({ selectedSubjects: subjects, extraLearningComments: comments, isLoading: true });
     try {
@@ -1145,6 +1270,9 @@ export const useStore = create<AppState>((set, get) => ({
       const nextCourse = lessons.find((lesson: any) => (lesson.progress || 0) < 100) || lessons[0] || null;
       localStorage.setItem('neuroPath_startedCourses', JSON.stringify(lessons));
       localStorage.setItem('neuroPath_recommendedJourneys', JSON.stringify(data.recommendedJourneys || []));
+      localStorage.setItem('neuroPath_selectedSubjects', JSON.stringify(data.selectedFocus || subjects));
+      localStorage.setItem('neuroPath_extraLearningComments', comments);
+      if (nextCourse?.id) localStorage.setItem('neuroPath_activeCourseId', nextCourse.id);
       set({
         startedCourses: lessons,
         activeCourse: nextCourse,
@@ -1160,6 +1288,24 @@ export const useStore = create<AppState>((set, get) => ({
       get().showNotification(err?.message || 'Failed to generate learning path', 'error');
     }
   },
+  resetLearningProfile: async () => {
+    try { await api.resetProfile(); } catch { }
+    localStorage.removeItem('neuroPath_startedCourses');
+    localStorage.removeItem('neuroPath_recommendedJourneys');
+    localStorage.removeItem('neuroPath_selectedSubjects');
+    localStorage.removeItem('neuroPath_extraLearningComments');
+    localStorage.removeItem('neuroPath_activeCourseId');
+    localStorage.removeItem('neuroPath_currentLesson');
+    set({
+      selectedSubjects: [],
+      extraLearningComments: '',
+      recommendedJourneys: [],
+      startedCourses: [],
+      activeCourse: null,
+      currentScreen: 'quiz'
+    });
+    get().showNotification('Learning profile reset. Please retake the quiz.', 'success');
+  },
   startCourse: (course) => set((state) => {
     const exists = state.startedCourses.find(c => c.id === course.id);
     const merged = { ...course, orderIndex: course.orderIndex ?? state.startedCourses.length };
@@ -1167,6 +1313,7 @@ export const useStore = create<AppState>((set, get) => ({
       ? state.startedCourses.map(c => c.id === course.id ? { ...c, ...merged } : c).sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999))
       : [...state.startedCourses, merged].sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
     localStorage.setItem('neuroPath_startedCourses', JSON.stringify(newStartedCourses));
+    localStorage.setItem('neuroPath_activeCourseId', merged.id);
     return {
       activeCourse: merged, startedCourses: newStartedCourses,
       dashboardStats: { ...state.dashboardStats, activeModules: !exists ? state.dashboardStats.activeModules + 1 : state.dashboardStats.activeModules }
@@ -1179,6 +1326,7 @@ export const useStore = create<AppState>((set, get) => ({
       ? state.startedCourses.map(c => c.id === course.id ? { ...c, ...merged } : c).sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999))
       : [...state.startedCourses, merged].sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
     localStorage.setItem('neuroPath_startedCourses', JSON.stringify(newStartedCourses));
+    localStorage.setItem('neuroPath_activeCourseId', (state.activeCourse || merged).id);
     return {
       startedCourses: newStartedCourses,
       activeCourse: state.activeCourse || merged,
@@ -1188,8 +1336,9 @@ export const useStore = create<AppState>((set, get) => ({
   resumeCourse: (courseId) => set((state) => {
     const sorted = [...state.startedCourses].sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
     const requested = sorted.find(c => c.id === courseId);
-    const course = requested && requested.progress >= 100 ? requested : (requested || sorted.find(c => c.progress < 100));
-    return course ? { activeCourse: course, currentScreen: 'my-lessons', navigatedFromResume: true } : {};
+    const course = requested || sorted.find(c => c.progress < 100) || sorted[0];
+    if (course?.id) localStorage.setItem('neuroPath_activeCourseId', course.id);
+    return course ? { activeCourse: course, currentScreen: 'my-lessons', navigatedFromResume: false } : {};
   }),
   savedLessons: [],
   toggleSavedLesson: (lesson) => set((state) => {
@@ -1206,14 +1355,19 @@ export const useStore = create<AppState>((set, get) => ({
     return { savedLessons: newSaved };
   }),
   bookmarks: [],
-  toggleBookmark: (lessonId) => set((state) => {
+  toggleBookmark: (lessonId, lesson) => set((state) => {
     const exists = state.bookmarks.includes(lessonId);
     const newBookmarks = exists
       ? state.bookmarks.filter(id => id !== lessonId)
       : [...state.bookmarks, lessonId];
+    let newSavedLessons = state.savedLessons;
+    if (!exists && lesson && !state.savedLessons.find(l => l.id === lessonId)) {
+      newSavedLessons = [...state.savedLessons, lesson];
+      localStorage.setItem('neuroPath_savedLessons', JSON.stringify(newSavedLessons));
+    }
     localStorage.setItem('neuroPath_bookmarks', JSON.stringify(newBookmarks));
     state.showNotification(exists ? "Bookmark removed" : "Bookmark added", "info");
-    return { bookmarks: newBookmarks };
+    return { bookmarks: newBookmarks, savedLessons: newSavedLessons };
   }),
   lessonNotes: {},
   updateLessonNote: (videoId, note) => set((state) => {
@@ -1245,12 +1399,16 @@ export const useStore = create<AppState>((set, get) => ({
       .sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999));
     const nextCourse = updatedStarted.find(c => (c.progress || 0) < 100) || null;
     localStorage.setItem('neuroPath_startedCourses', JSON.stringify(updatedStarted));
+    if (nextCourse?.id) localStorage.setItem('neuroPath_activeCourseId', nextCourse.id);
+    else localStorage.removeItem('neuroPath_activeCourseId');
     state.showNotification(nextCourse ? 'Lesson completed. Next lesson is ready.' : 'Lesson marked as complete! +1 to Daily Goal', 'success');
     const newDaily = state.dashboardStats.dailyGoalCurrent + 1;
     if (newDaily === state.dashboardStats.dailyGoalTarget) {
       setTimeout(() => state.showNotification('🎉 Daily Goal Reached!', 'success'), 1000);
     }
     state.triggerConfetti();
+    const newVideoCount = state.videosSinceLastQuiz + 1;
+    const triggerQuiz = newVideoCount >= 3;
     return {
       startedCourses: updatedStarted,
       activeCourse: nextCourse,
@@ -1259,8 +1417,8 @@ export const useStore = create<AppState>((set, get) => ({
         completedTasks: state.dashboardStats.completedTasks + 1,
         dailyGoalCurrent: newDaily
       },
-      videosSinceLastQuiz: state.videosSinceLastQuiz,
-      isPopQuizOpen: false,
+      videosSinceLastQuiz: triggerQuiz ? 3 : newVideoCount,
+      isPopQuizOpen: triggerQuiz,
       lastCompletionEvent: Date.now()
     };
   }),

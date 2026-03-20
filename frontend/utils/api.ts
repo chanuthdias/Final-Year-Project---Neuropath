@@ -191,41 +191,9 @@ export const api = {
     return await parseJsonResponse(response);
   },
 
-
-
-  getLessonProgress: async (lessonId: string): Promise<any> => {
-    const response = await fetch(`${API_URL}/learning-path/lesson-progress/${encodeURIComponent(lessonId)}`, {
+  getAllLessonProgress: async (): Promise<any> => {
+    const response = await fetch(`${API_URL}/learning-path/all-progress`, {
       method: 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-    });
-    return await parseJsonResponse(response);
-  },
-
-  saveLessonProgress: async (lessonId: string, currentSeconds: number, durationSeconds: number, completed: boolean = false): Promise<any> => {
-    const response = await fetch(`${API_URL}/learning-path/lesson-progress/${encodeURIComponent(lessonId)}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-      body: JSON.stringify({ currentSeconds, durationSeconds, completed }),
-    });
-    return await parseJsonResponse(response);
-  },
-
-  getLessonTranscript: async (payload: { lessonId: string; title: string; description?: string; channelTitle?: string; durationSeconds?: number; duration?: string; }): Promise<any> => {
-    const params = new URLSearchParams({
-      title: payload.title,
-      description: payload.description || '',
-      channel_title: payload.channelTitle || '',
-      duration_seconds: String(payload.durationSeconds || 0),
-      duration: payload.duration || '',
-    });
-    const response = await fetch(`${API_URL}/learning-path/lesson-transcript/${encodeURIComponent(payload.lessonId)}?${params.toString()}`, {
-      method: 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-    });
-    return await parseJsonResponse(response);
-  },
-
-  generateLessonQuiz: async (payload: { lessonId: string; title: string; description?: string; durationSeconds?: number; transcript?: { time: string; text: string }[]; }): Promise<any> => {
-    const response = await fetch(`${API_URL}/learning-path/lesson-quiz`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-      body: JSON.stringify(payload),
     });
     return await parseJsonResponse(response);
   },
@@ -359,4 +327,27 @@ export const api = {
     });
     return await parseJsonResponse(r);
   },
+
+  resetProfile: async (): Promise<any> => {
+    const response = await fetch(`${API_URL}/auth/reset-profile`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    });
+    return await parseJsonResponse(response);
+  },
+
+  getVideoProgress: async (videoId: string): Promise<any> => {
+    const response = await fetch(`${API_URL}/learning-path/progress/${encodeURIComponent(videoId)}`, {
+      method: 'GET', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    });
+    return await parseJsonResponse(response);
+  },
+
+  saveVideoProgress: async (videoId: string, timestamp: number, title?: string): Promise<any> => {
+    const response = await fetch(`${API_URL}/learning-path/progress/${encodeURIComponent(videoId)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      body: JSON.stringify({ timestamp, title }),
+    });
+    return await parseJsonResponse(response);
+  },
+
 };

@@ -11,7 +11,7 @@ import {
 import { Button } from '../components/UI';
 
 export const Settings: React.FC = () => {
-    const { setScreen, accessibilitySettings, updateAccessibilitySetting, resetAccessibilitySettings, setMode, theme, presets, savePreset, applyPreset, deletePreset, deleteAccount } = useStore();
+    const { setScreen, accessibilitySettings, updateAccessibilitySetting, resetAccessibilitySettings, setMode, theme, presets, savePreset, applyPreset, deletePreset, deleteAccount, resetLearningProfile } = useStore();
     const [newPresetName, setNewPresetName] = useState('');
     const [deleteConfirm, setDeleteConfirm] = useState(false);
 
@@ -118,7 +118,14 @@ export const Settings: React.FC = () => {
                             <p className="text-xs text-blue-100">Customize your viewing experience</p>
                         </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 flex-wrap justify-end">
+                        <Button
+                            variant="ghost"
+                            onPress={resetLearningProfile}
+                            className="!text-white !bg-white/10 hover:!bg-white/20 !py-2 !px-4 text-xs gap-2"
+                        >
+                            <RefreshCcw className="w-4 h-4" /> Recalculate Path
+                        </Button>
                         <Button
                             variant="ghost"
                             onPress={resetAccessibilitySettings}
@@ -223,7 +230,7 @@ export const Settings: React.FC = () => {
                                     presets.map(preset => (
                                         <div key={preset.id} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-gray-50">
                                             <span className="font-semibold text-gray-700">{preset.name}</span>
-                                            <div className="flex gap-2">
+                                            <div className="flex gap-2 flex-wrap justify-end">
                                                 <button
                                                     onClick={() => applyPreset(preset.id)}
                                                     className="text-xs bg-purple-100 text-purple-700 px-3 py-1.5 rounded-full hover:bg-purple-200 font-bold"

@@ -1,13 +1,13 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Bell, Flame, Sliders, Sun, Volume2, Moon, EyeOff, X, Check, CheckCheck, Clock } from 'lucide-react';
+import { Search, Bell, Flame, Sliders, Sun, Volume2, Moon, EyeOff, X, Check, CheckCheck, Clock, Menu } from 'lucide-react';
 import { useStore } from '../store';
 import { FocusTimer } from './FocusTimer';
 import { FairnessWidget } from './FairnessWidget';
 import { api } from '../utils/api';
 
 export const TopHeader: React.FC = () => {
-  const { user, dashboardStats, accessibilitySettings, updateAccessibilitySetting, toggleQuietMode, theme, setLessonSearchQuery, setScreen } = useStore();
+  const { user, dashboardStats, accessibilitySettings, updateAccessibilitySetting, toggleQuietMode, theme, setLessonSearchQuery, setScreen, toggleSidebar } = useStore();
   const [showSensoryTools, setShowSensoryTools] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -86,13 +86,18 @@ export const TopHeader: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 relative">
+    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 relative pt-4 px-4">
+      <div className="flex items-center gap-3 lg:hidden no-print">
+        <button onClick={toggleSidebar} className="p-2 rounded-xl border bg-white shadow-sm" aria-label="Open menu">
+          <Menu className="w-5 h-5" />
+        </button>
+      </div>
       {/* Search Bar - Now functional with YouTube API */}
       <form onSubmit={handleSearch} className="rounded-full flex items-center px-4 py-3 shadow-sm w-full md:w-1/3 border" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
         <Search className="w-5 h-5 mr-3" style={{ color: theme.secondaryText }} />
         <input
           type="text"
-          placeholder="Search courses on YouTube..."
+          placeholder="Search courses ..."
           className="bg-transparent outline-none w-full placeholder-gray-400"
           style={{ color: theme.primaryText }}
           value={searchQuery}

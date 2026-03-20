@@ -90,12 +90,22 @@ async def stream_chat(contents, system_context: str | None = None, neuro_type: s
     if system_context:
         instruction += f"\nUSER PROFILE CONTEXT: {system_context}"
 
-    stream = client.models.generate_content_stream(
-        model=settings.gemini_model,
-        contents=contents,
-        config=types.GenerateContentConfig(system_instruction=instruction),
-    )
-    for chunk in stream:
-        text = getattr(chunk, "text", None)
-        if text:
-            yield text
+    try:
+        stream = client.models.generate_content_stream(
+            model=settings.gemini_model,
+            contents=contents,
+            config=types.GenerateContentConfig(system_instruction=instruction),
+        )
+        for chunk in stream:
+            text = getattr(chunk, "text", None)
+            if text:
+                yield text
+    except Exception as exc:
+        error_text = str(exc)
+        if "429" in error_text or "RESOURCE_EXHAUSTED" in error_text or "quota" in error_text.lower():
+            yield (
+                "Gemini is temporarily unavailable because the API quota has been exceeded. "
+                "Please try again in about a minute, switch to Groq or Hugging Face, or increase the Gemini quota."
+            )
+            return
+        yield "Gemini is currently unavailable. Please try again shortly or switch to another AI provider."

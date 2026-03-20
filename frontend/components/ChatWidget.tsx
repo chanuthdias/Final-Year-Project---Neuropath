@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore } from '../store';
-import { Bot, X, Send, RefreshCcw, Minimize2, History, Trash2, Plus, ChevronLeft } from 'lucide-react';
+import { Bot, X, Send, RefreshCcw, Minimize2, History, Trash2, Plus, ChevronLeft, Pencil } from 'lucide-react';
 import { speak } from '../utils/speech';
 import { MessageBubble, ChatAction } from './MessageBubble';
 import { api } from '../utils/api';
@@ -56,6 +56,14 @@ export const ChatWidget: React.FC = () => {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const prevCompletionEvent = useRef(lastCompletionEvent);
+
+  const upsertSessionLocal = (session: ChatSession) => {
+    setChatSessions(prev => {
+      const updated = [session, ...prev.filter(s => s.sessionId !== session.sessionId)].slice(0, 30);
+      localStorage.setItem(LS_CHAT_SESSIONS, JSON.stringify(updated));
+      return updated;
+    });
+  };
 
   // Auto-scroll
   useEffect(() => {
@@ -123,22 +131,31 @@ export const ChatWidget: React.FC = () => {
     try {
       const sessions = await api.getChatHistory();
       if (sessions && sessions.length > 0) {
-        setChatSessions(sessions);
-        localStorage.setItem(LS_CHAT_SESSIONS, JSON.stringify(sessions));
+        const mergedMap = new Map<string, ChatSession>();
+        [...chatSessions, ...sessions].forEach((session: ChatSession) => {
+          if (session?.sessionId) mergedMap.set(session.sessionId, session);
+        });
+        const merged = Array.from(mergedMap.values()).sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+        setChatSessions(merged);
+        localStorage.setItem(LS_CHAT_SESSIONS, JSON.stringify(merged));
       }
     } catch (e) {}
   };
 
-  const saveToDB = useCallback(async (msgs: Message[]) => {
+  const saveToDB = useCallback(async (msgs: Message[], forcedTitle?: string) => {
     if (msgs.length <= 1) return;
-    const title = msgs.find(m => m.role === 'user')?.text?.slice(0, 50) || 'Chat Session';
+    const title = forcedTitle || chatSessions.find(s => s.sessionId === currentSessionId)?.title || msgs.find(m => m.role === 'user')?.text?.slice(0, 50) || 'Chat Session';
     try {
       const res = await api.saveChatSession(currentSessionId, msgs, title);
-      if (res.sessionId && !currentSessionId) {
-        setCurrentSessionId(res.sessionId);
-      }
-    } catch (e) {}
-  }, [currentSessionId]);
+      const resolvedId = res.sessionId || currentSessionId || Date.now().toString();
+      if (resolvedId !== currentSessionId) setCurrentSessionId(resolvedId);
+      upsertSessionLocal({ sessionId: resolvedId, title, messages: msgs, updatedAt: new Date().toISOString() });
+    } catch (e) {
+      const fallbackId = currentSessionId || Date.now().toString();
+      if (!currentSessionId) setCurrentSessionId(fallbackId);
+      upsertSessionLocal({ sessionId: fallbackId, title, messages: msgs, updatedAt: new Date().toISOString() });
+    }
+  }, [currentSessionId, chatSessions]);
 
   const loadSession = (session: ChatSession) => {
     setMessages(session.messages);
@@ -146,6 +163,14 @@ export const ChatWidget: React.FC = () => {
     setShowHistory(false);
     localStorage.setItem(LS_CURRENT_MESSAGES, JSON.stringify(session.messages));
     localStorage.setItem(LS_CURRENT_SESSION_ID, session.sessionId);
+  };
+
+  const renameSession = async (session: ChatSession) => {
+    const title = window.prompt('Rename chat', session.title);
+    if (!title || title.trim() === session.title) return;
+    const updatedSession = { ...session, title: title.trim(), updatedAt: new Date().toISOString() };
+    upsertSessionLocal(updatedSession);
+    try { await api.saveChatSession(session.sessionId, session.messages, title.trim()); } catch {}
   };
 
   const deleteSession = async (sessionId: string) => {
@@ -157,21 +182,15 @@ export const ChatWidget: React.FC = () => {
   };
 
   const startNewChat = () => {
-    // Save current session to history first
     if (messages.length > 1) {
-      const title = messages.find(m => m.role === 'user')?.text?.slice(0, 50) || 'Chat Session';
-      const session: ChatSession = {
-        sessionId: currentSessionId || Date.now().toString(),
-        title, messages, updatedAt: new Date().toISOString()
-      };
-      const updated = [session, ...chatSessions.filter(s => s.sessionId !== session.sessionId)].slice(0, 20);
-      setChatSessions(updated);
-      localStorage.setItem(LS_CHAT_SESSIONS, JSON.stringify(updated));
-      saveToDB(messages);
+      const title = chatSessions.find(s => s.sessionId === currentSessionId)?.title || messages.find(m => m.role === 'user')?.text?.slice(0, 50) || 'Chat Session';
+      const archivedId = currentSessionId || Date.now().toString();
+      upsertSessionLocal({ sessionId: archivedId, title, messages, updatedAt: new Date().toISOString() });
+      saveToDB(messages, title);
     }
-
     const greeting: Message = {
-      id: 'init', role: 'model',
+      id: `init-${Date.now()}`,
+      role: 'model',
       text: `Hi ${user?.name || 'there'}! Starting a fresh conversation. How can I help?`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
@@ -294,7 +313,7 @@ export const ChatWidget: React.FC = () => {
       </button>
 
       {isChatWidgetOpen && (
-        <div className="fixed bottom-24 right-6 w-[90vw] md:w-[420px] h-[580px] rounded-2xl shadow-2xl z-[50] flex flex-col overflow-hidden animate-in slide-in-from-bottom-10 fade-in duration-300 border ring-1 ring-black/5" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
+        <div className="fixed bottom-24 right-3 sm:right-6 w-[calc(100vw-1.5rem)] sm:w-[90vw] md:w-[420px] h-[70vh] max-h-[620px] rounded-2xl shadow-2xl z-[50] flex flex-col overflow-hidden animate-in slide-in-from-bottom-10 fade-in duration-300 border ring-1 ring-black/5" style={{ backgroundColor: theme.cardBg, borderColor: theme.progressTrack }}>
 
           {/* Header */}
           <div className="p-4 flex justify-between items-center text-white shrink-0 shadow-sm" style={{ background: `linear-gradient(135deg, ${theme.highlight}, ${theme.highlight}dd)` }}>
@@ -326,7 +345,10 @@ export const ChatWidget: React.FC = () => {
                     <div className="text-sm font-medium truncate" style={{ color: theme.primaryText }}>{session.title}</div>
                     <div className="text-[10px]" style={{ color: theme.secondaryText }}>{session.messages?.length || 0} messages</div>
                   </div>
-                  <button onClick={(e) => { e.stopPropagation(); deleteSession(session.sessionId); }} className="p-1 rounded opacity-0 group-hover:opacity-100 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                  <div className="flex items-center gap-1">
+                    <button onClick={(e) => { e.stopPropagation(); renameSession(session); }} className="p-1 rounded opacity-0 group-hover:opacity-100 hover:text-blue-500"><Pencil className="w-3.5 h-3.5" /></button>
+                    <button onClick={(e) => { e.stopPropagation(); deleteSession(session.sessionId); }} className="p-1 rounded opacity-0 group-hover:opacity-100 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
                 </div>
               ))}
             </div>

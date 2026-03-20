@@ -10,6 +10,7 @@ router = APIRouter(prefix="/questions", tags=["questions"])
 @router.get("")
 async def get_questions(
     count: int = Query(default=30, ge=5, le=50),
+    courseId: str | None = Query(default=None),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     """
@@ -17,7 +18,8 @@ async def get_questions(
     Returns a balanced random selection of `count` questions (default 30)
     spread evenly across all 5 neurotype categories.
     """
-    raw_questions = await db.questions.find({}).to_list(length=500)
+    query = {"courseId": courseId} if courseId else {}
+    raw_questions = await db.questions.find(query).to_list(length=500)
 
     if not raw_questions:
         return []

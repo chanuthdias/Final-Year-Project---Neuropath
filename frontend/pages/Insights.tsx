@@ -5,7 +5,6 @@ import { useStore } from '../store';
 import { Sidebar } from '../components/Sidebar';
 import { speak } from '../utils/speech';
 import { MessageBubble, ChatAction } from '../components/MessageBubble';
-import { GoogleGenAI, LiveServerMessage, Modality } from "@google/genai";
 
 interface Message {
   id: string;
@@ -40,12 +39,8 @@ export const Insights: React.FC = () => {
   const [isLiveActive, setIsLiveActive] = useState(false);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [liveVolume, setLiveVolume] = useState(0); // For visualizer
-  const liveSessionRef = useRef<any>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const inputSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const processorRef = useRef<ScriptProcessorNode | null>(null);
-  const nextStartTimeRef = useRef<number>(0);
-  const audioQueueRef = useRef<AudioBufferSourceNode[]>([]);
+  const recognitionRef = useRef<any>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -62,156 +57,50 @@ export const Insights: React.FC = () => {
   // --- Live API Handlers ---
 
   const stopLiveSession = () => {
-    if (liveSessionRef.current) {
-      // Close session if method available or just cleanup refs
-      // liveSessionRef.current.close(); 
-    }
-
-    // Stop Audio Context & Processor
-    if (processorRef.current) {
-      processorRef.current.disconnect();
-      processorRef.current = null;
-    }
-    if (inputSourceRef.current) {
-      inputSourceRef.current.disconnect();
-      inputSourceRef.current = null;
-    }
-    if (audioContextRef.current) {
-      audioContextRef.current.close();
-      audioContextRef.current = null;
-    }
-
-    // Stop queued audio
-    audioQueueRef.current.forEach(source => source.stop());
-    audioQueueRef.current = [];
-
+    recognitionRef.current?.stop?.();
+    recognitionRef.current = null;
+    micStreamRef.current?.getTracks?.().forEach((track: MediaStreamTrack) => track.stop());
+    micStreamRef.current = null;
     setIsLiveActive(false);
     setIsLiveConnected(false);
     setLiveVolume(0);
   };
 
   const startLiveSession = async () => {
-    setIsLiveActive(true);
-
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AudioContextClass({ sampleRate: 16000 }); // Input sample rate
-      const outputCtx = new AudioContextClass({ sampleRate: 24000 }); // Output sample rate
-      audioContextRef.current = outputCtx;
-      nextStartTimeRef.current = 0;
-
+      const Recognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (!Recognition) throw new Error('Speech recognition not supported');
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const source = ctx.createMediaStreamSource(stream);
-      inputSourceRef.current = (source as any);
-
-      // Worklet/ScriptProcessor setup
-      const processor = ctx.createScriptProcessor(4096, 1, 1);
-      processorRef.current = processor;
-
-      const sessionPromise = ai.live.connect({
-        model: 'gemini-2.5-flash-native-audio-preview-12-2025',
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Zephyr' } }
-          },
-          systemInstruction: `You are NeuroPath AI, an empathetic learning companion for a student with ${user?.neuroType || 'general'} needs. Current mood: ${mood || 'neutral'}. Be concise, encouraging, and clear.`,
-        },
-        callbacks: {
-          onopen: () => {
-            console.log("Live Session Connected");
-            setIsLiveConnected(true);
-
-            // Start streaming input
-            processor.onaudioprocess = (e) => {
-              const inputData = e.inputBuffer.getChannelData(0);
-              // Calculate volume for visualizer
-              let sum = 0;
-              for (let i = 0; i < inputData.length; i++) sum += inputData[i] * inputData[i];
-              setLiveVolume(Math.sqrt(sum / inputData.length) * 5); // Scale up
-
-              const pcmBlob = createBlob(inputData);
-              sessionPromise.then(session => session.sendRealtimeInput({ media: pcmBlob }));
-            };
-            source.connect(processor);
-            processor.connect(ctx.destination);
-          },
-          onmessage: async (msg: LiveServerMessage) => {
-            const audioData = msg.serverContent?.modelTurn?.parts?.[0]?.inlineData?.data;
-            if (audioData) {
-              await playAudioChunk(audioData, outputCtx);
-            }
-
-            const interrupted = msg.serverContent?.interrupted;
-            if (interrupted) {
-              audioQueueRef.current.forEach(s => s.stop());
-              audioQueueRef.current = [];
-              nextStartTimeRef.current = 0;
-            }
-          },
-          onclose: () => {
-            console.log("Live Session Closed");
-            stopLiveSession();
-          },
-          onerror: (err) => {
-            console.error("Live Session Error", err);
-            stopLiveSession();
-          }
+      micStreamRef.current = stream;
+      const recognition = new Recognition();
+      recognitionRef.current = recognition;
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+      recognition.onstart = () => { setIsLiveActive(true); setIsLiveConnected(true); };
+      recognition.onresult = (event: any) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalTranscript += transcript;
         }
-      });
-
-      liveSessionRef.current = sessionPromise;
-
+        setLiveVolume(0.6);
+        if (finalTranscript.trim()) {
+          handleSendMessage(finalTranscript.trim());
+        }
+      };
+      recognition.onerror = (err: any) => {
+        console.error('Live voice error', err);
+        stopLiveSession();
+      };
+      recognition.onend = () => { if (isLiveActive) stopLiveSession(); };
+      recognition.start();
     } catch (e) {
-      console.error("Failed to start live session", e);
+      console.error('Failed to start live session', e);
       setIsLiveActive(false);
-      alert("Could not start Live Voice Mode. Please check microphone permissions.");
+      alert('Could not start Live Voice Mode. Please allow microphone access and try again.');
     }
   };
-
-  // Helpers for Audio Processing
-  function createBlob(data: Float32Array) {
-    const l = data.length;
-    const int16 = new Int16Array(l);
-    for (let i = 0; i < l; i++) {
-      int16[i] = data[i] * 32768;
-    }
-    return {
-      data: btoa(String.fromCharCode(...new Uint8Array(int16.buffer))),
-      mimeType: 'audio/pcm;rate=16000',
-    };
-  }
-
-  async function playAudioChunk(base64: string, ctx: AudioContext) {
-    const binaryString = atob(base64);
-    const len = binaryString.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-
-    const dataInt16 = new Int16Array(bytes.buffer);
-    const buffer = ctx.createBuffer(1, dataInt16.length, 24000);
-    const channelData = buffer.getChannelData(0);
-    for (let i = 0; i < channelData.length; i++) {
-      channelData[i] = dataInt16[i] / 32768.0;
-    }
-
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-
-    const now = ctx.currentTime;
-    const startTime = Math.max(now, nextStartTimeRef.current);
-    source.start(startTime);
-    nextStartTimeRef.current = startTime + buffer.duration;
-
-    audioQueueRef.current.push(source);
-    source.onended = () => {
-      audioQueueRef.current = audioQueueRef.current.filter(s => s !== source);
-    };
-  }
 
   // --- Dictation Logic (Fallback/Standard) ---
   const toggleDictation = () => {

@@ -1,13 +1,12 @@
-
 import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { useStore } from '../store';
 import { Button } from '../components/UI';
-import { Printer, Calendar, Clock, BookOpen, TrendingUp, Shield, Mail, CheckCircle, Copy, Eye, EyeOff, RefreshCcw } from 'lucide-react';
+import { Printer, Calendar, Clock, BookOpen, TrendingUp, Shield, Mail, CheckCircle, Copy, Eye, EyeOff, RefreshCcw, Target, Zap, Award } from 'lucide-react';
 import { api } from '../utils/api';
 
 export const Summary: React.FC = () => {
-    const { user, dashboardStats, theme, showNotification } = useStore();
+    const { user, dashboardStats, theme, showNotification, achievements, startedCourses } = useStore();
     const [inviteEmail, setInviteEmail] = useState('');
     const [inviteSent, setInviteSent] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -31,11 +30,50 @@ export const Summary: React.FC = () => {
         }
     };
 
-    // Use real report data if available, fallback to dashboardStats
     const stats = report?.summary || dashboardStats;
 
     const handlePrint = () => {
-        window.print();
+        const reportEl = document.getElementById('printable-report');
+        if (!reportEl) { window.print(); return; }
+
+        const printWindow = window.open('', '_blank', 'width=800,height=1100');
+        if (!printWindow) { window.print(); return; }
+
+        printWindow.document.write(`<!DOCTYPE html>
+<html><head>
+<meta charset="UTF-8"/>
+<title>NeuroPath Progress Report — ${displayName}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: white; color: #111827; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  @page { size: A4; margin: 10mm 12mm; }
+  @media print {
+    html, body { background: white !important; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  }
+  /* Ensure SVG icons render in print */
+  svg { display: inline-block; vertical-align: middle; }
+</style>
+</head><body>${reportEl.outerHTML}</body></html>`);
+
+        printWindow.document.close();
+        // Wait for fonts/images to load before printing
+        printWindow.onload = () => {
+            setTimeout(() => {
+                printWindow.focus();
+                printWindow.print();
+                printWindow.close();
+            }, 400);
+        };
+        // Fallback if onload doesn't fire
+        setTimeout(() => {
+            try {
+                printWindow.focus();
+                printWindow.print();
+                printWindow.close();
+            } catch (e) { }
+        }, 1500);
     };
 
     const handleInvite = () => {
@@ -59,9 +97,24 @@ export const Summary: React.FC = () => {
     const displayName = isAnonymous ? `Student #${Math.floor(Math.random() * 10000)}` : user?.name;
     const displayEmail = isAnonymous ? 'anonymized@neuropath.edu' : user?.email;
 
+    // Compute real data for the report
+    const completedCount = startedCourses.filter(c => c.progress >= 100).length;
+    const totalCourses = startedCourses.length;
+    const completionRate = totalCourses > 0 ? Math.round((completedCount / totalCourses) * 100) : 0;
+    const focusPercentage = dashboardStats.focusGoalMinutes > 0
+        ? Math.min(100, Math.round((dashboardStats.focusTimeToday / dashboardStats.focusGoalMinutes) * 100))
+        : 0;
+
+    const displayAchievements = achievements.filter(a => a.unlockedAt).slice(0, 4);
+
+    const recommendations = report?.recommendations || [];
+
+    const reportDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const reportId = Math.random().toString(36).substr(2, 9).toUpperCase();
+
     return (
         <DashboardLayout>
-            <div className="max-w-5xl mx-auto pb-10">
+            <div className="max-w-5xl mx-auto pb-10 print-page">
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4 no-print">
                     <div>
                         <h1 className="text-3xl font-bold mb-1" style={{ color: theme.primaryText }}>Progress & Reports</h1>
@@ -73,8 +126,8 @@ export const Summary: React.FC = () => {
                             onPress={() => setIsAnonymous(!isAnonymous)}
                             className="flex items-center gap-2"
                         >
-                            {isAnonymous ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                            {isAnonymous ? "Show Name" : "Anonymize"}
+                            {isAnonymous ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            {isAnonymous ? "Anonymize" : "Show Name"}
                         </Button>
                         <Button onPress={handlePrint} className="flex items-center gap-2 shadow-lg">
                             <Printer className="w-5 h-5" /> Export PDF
@@ -82,87 +135,219 @@ export const Summary: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="grid lg:grid-cols-3 gap-8">
+                <div className="grid lg:grid-cols-3 gap-8 print:grid-cols-1">
 
                     {/* Main Report Column */}
-                    <div className="lg:col-span-2 space-y-8 print-only w-full">
+                    <div className="lg:col-span-2 space-y-6 print-only w-full">
 
-                        <div className="bg-white p-8 rounded-[30px] shadow-sm border border-gray-200" id="printable-report">
-                            {/* Report Header */}
-                            <div className="border-b border-gray-200 pb-6 mb-6 flex justify-between items-start">
-                                <div>
-                                    <div className="flex items-center gap-2 mb-1">
-                                        <div className="bg-blue-600 w-6 h-6 rounded-md flex items-center justify-center text-white text-xs font-bold">N</div>
-                                        <h2 className="text-2xl font-bold text-gray-900">Weekly Progress Report</h2>
-                                    </div>
-                                    <p className="text-gray-500 text-sm">Generated on {new Date().toLocaleDateString()}</p>
-                                </div>
-                                <div className="text-right">
-                                    <div className="font-bold text-lg text-gray-900">{displayName}</div>
-                                    <div className="text-sm text-gray-500">{displayEmail}</div>
-                                    {user?.neuroType && user.neuroType !== 'General' && (
-                                        <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold text-white" style={{ backgroundColor: theme.highlight }}>
-                                            {user.neuroType} Support Plan
+                        <div className="bg-white p-0 rounded-[30px] shadow-sm border border-gray-200 print-surface overflow-hidden" id="printable-report" style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+
+                            {/* ── Report Header with branding bar ── */}
+                            <div className="pdf-header" style={{ backgroundColor: '#0f172a', color: 'white', padding: '24px 32px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                        <div style={{
+                                            width: '40px', height: '40px', borderRadius: '10px',
+                                            backgroundColor: '#3b82f6', display: 'flex', alignItems: 'center',
+                                            justifyContent: 'center', fontSize: '18px', fontWeight: 'bold'
+                                        }}>N</div>
+                                        <div>
+                                            <div style={{ fontSize: '20px', fontWeight: '800', letterSpacing: '-0.3px' }}>NeuroPath</div>
+                                            <div style={{ fontSize: '11px', opacity: 0.7, fontWeight: '500' }}>Adaptive Learning Progress Report</div>
                                         </div>
-                                    )}
-                                    {(!user?.neuroType || user.neuroType === 'General') && (
-                                        <div className="text-xs text-gray-400 mt-1">General Support Plan</div>
-                                    )}
+                                    </div>
+                                    <div style={{ textAlign: 'right' }}>
+                                        <div style={{ fontSize: '12px', opacity: 0.7 }}>{reportDate}</div>
+                                        <div style={{ fontSize: '10px', opacity: 0.5, marginTop: '2px' }}>Report ID: {reportId}</div>
+                                    </div>
                                 </div>
                             </div>
 
-                            {/* Key Stats Grid */}
-                            <div className="grid grid-cols-2 gap-6 mb-8">
-                                <div className="p-5 bg-blue-50 rounded-2xl border border-blue-100">
-                                    <div className="flex items-center gap-2 mb-2 text-blue-800 font-bold text-xs uppercase tracking-wide">
-                                        <Clock className="w-4 h-4" /> Avg Focus Time
-                                    </div>
-                                    <div className="text-3xl font-bold text-gray-900">{dashboardStats.avgFocusTime}m <span className="text-sm font-normal text-gray-500">/ session</span></div>
-                                </div>
-                                <div className="p-5 bg-green-50 rounded-2xl border border-green-100">
-                                    <div className="flex items-center gap-2 mb-2 text-green-800 font-bold text-xs uppercase tracking-wide">
-                                        <BookOpen className="w-4 h-4" /> Completion Rate
-                                    </div>
-                                    <div className="text-3xl font-bold text-gray-900">{Math.round((dashboardStats.completedTasks / (dashboardStats.completedTasks + 5)) * 100)}%</div>
-                                </div>
-                                <div className="p-5 bg-purple-50 rounded-2xl border border-purple-100">
-                                    <div className="flex items-center gap-2 mb-2 text-purple-800 font-bold text-xs uppercase tracking-wide">
-                                        <TrendingUp className="w-4 h-4" /> Consistency
-                                    </div>
-                                    <div className="text-3xl font-bold text-gray-900">{dashboardStats.learningStreak} <span className="text-sm font-normal text-gray-500">days</span></div>
-                                </div>
-                                <div className="p-5 bg-orange-50 rounded-2xl border border-orange-100">
-                                    <div className="flex items-center gap-2 mb-2 text-orange-800 font-bold text-xs uppercase tracking-wide">
-                                        <Calendar className="w-4 h-4" /> Total Hours
-                                    </div>
-                                    <div className="text-3xl font-bold text-gray-900">{dashboardStats.studyTimeHours}h {dashboardStats.studyTimeMinutes}m</div>
-                                </div>
-                            </div>
+                            <div style={{ padding: '28px 32px' }}>
 
-                            {/* Topics Section */}
-                            <div className="mb-8">
-                                <h3 className="font-bold text-gray-900 mb-3 text-sm uppercase tracking-wide border-b pb-2">Focus Areas</h3>
-                                <div className="flex flex-wrap gap-2">
-                                    {dashboardStats.favoriteTopics?.map((topic, i) => (
-                                        <span key={i} className="bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200">
-                                            {topic}
-                                        </span>
-                                    )) || <span className="text-gray-400 text-sm">No topics recorded yet.</span>}
+                                {/* ── Student Info Row ── */}
+                                <div style={{
+                                    display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
+                                    borderBottom: '1px solid #e5e7eb', paddingBottom: '20px', marginBottom: '24px'
+                                }}>
+                                    <div>
+                                        <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#6b7280', marginBottom: '4px' }}>Student</div>
+                                        <div style={{ fontSize: '18px', fontWeight: '700', color: '#111827' }}>{displayName}</div>
+                                        <div style={{ fontSize: '13px', color: '#6b7280' }}>{displayEmail}</div>
+                                    </div>
+                                    <div style={{ textAlign: 'right' }}>
+                                        <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#6b7280', marginBottom: '4px' }}>Support Plan</div>
+                                        {user?.neuroType && user.neuroType !== 'General' ? (
+                                            <span style={{
+                                                display: 'inline-block', padding: '4px 14px', borderRadius: '999px',
+                                                fontSize: '12px', fontWeight: '700', color: 'white',
+                                                backgroundColor: theme.highlight
+                                            }}>{user.neuroType} Profile</span>
+                                        ) : (
+                                            <span style={{ fontSize: '13px', color: '#6b7280' }}>General</span>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
 
-                            {/* Teacher Note */}
-                            <div className="mb-4 bg-gray-50 p-6 rounded-2xl border border-gray-100">
-                                <h3 className="font-bold text-gray-900 mb-3 text-sm">Automated Insight</h3>
-                                <p className="text-gray-600 leading-relaxed text-sm">
-                                    {displayName} demonstrates strong engagement during morning sessions (09:00 - 11:00).
-                                    Response to visual aids in Physics modules has been positive.
-                                    Suggest maintaining current pacing of 20-minute intervals to avoid burnout.
-                                </p>
-                            </div>
+                                {/* ── Key Metrics Grid ── */}
+                                <div style={{ marginBottom: '28px' }}>
+                                    <div style={{ fontSize: '13px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#374151', marginBottom: '14px' }}>Performance Overview</div>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+                                        {[
+                                            { label: 'Lessons Done', value: dashboardStats.completedTasks, sub: `of ${totalCourses} total`, color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
+                                            { label: 'Focus Time', value: `${dashboardStats.focusTimeToday}m`, sub: `/ ${dashboardStats.focusGoalMinutes}m goal`, color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
+                                            { label: 'Streak', value: `${dashboardStats.learningStreak}`, sub: 'days active', color: '#7c3aed', bg: '#f5f3ff', border: '#c4b5fd' },
+                                            { label: 'Study Hours', value: `${dashboardStats.studyTimeHours}h ${dashboardStats.studyTimeMinutes}m`, sub: 'total logged', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+                                        ].map((m, i) => (
+                                            <div key={i} className="print-break-avoid" style={{
+                                                padding: '16px', borderRadius: '14px',
+                                                backgroundColor: m.bg, border: `1px solid ${m.border}`
+                                            }}>
+                                                <div style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: m.color, marginBottom: '8px' }}>{m.label}</div>
+                                                <div style={{ fontSize: '22px', fontWeight: '800', color: '#111827', lineHeight: 1.1 }}>{m.value}</div>
+                                                <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>{m.sub}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
 
-                            <div className="text-center text-[10px] text-gray-400 mt-8 pt-4 border-t">
-                                NeuroPath Learning Systems Inc. • Privacy Protected Report • ID: {Math.random().toString(36).substr(2, 9).toUpperCase()}
+                                {/* ── Completion Rate Bar ── */}
+                                <div className="print-break-avoid" style={{ marginBottom: '28px', padding: '20px', borderRadius: '16px', border: '1px solid #e5e7eb', backgroundColor: '#fafafa' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                        <div style={{ fontSize: '13px', fontWeight: '700', color: '#374151' }}>Course Completion Rate</div>
+                                        <div style={{ fontSize: '14px', fontWeight: '800', color: theme.highlight }}>{completionRate}%</div>
+                                    </div>
+                                    <div style={{ width: '100%', height: '10px', borderRadius: '999px', backgroundColor: '#e5e7eb', overflow: 'hidden' }}>
+                                        <div style={{ width: `${Math.max(2, completionRate)}%`, height: '100%', borderRadius: '999px', backgroundColor: theme.highlight, transition: 'width 0.5s' }} />
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px', fontSize: '11px', color: '#9ca3af' }}>
+                                        <span>{completedCount} completed</span>
+                                        <span>{totalCourses - completedCount} remaining</span>
+                                    </div>
+                                </div>
+
+                                {/* ── Course Progress Table ── */}
+                                {startedCourses.length > 0 && (
+                                    <div className="print-break-avoid" style={{ marginBottom: '28px' }}>
+                                        <div style={{ fontSize: '13px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#374151', marginBottom: '14px' }}>Course Progress</div>
+                                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                                            <thead>
+                                                <tr style={{ borderBottom: '2px solid #e5e7eb' }}>
+                                                    <th style={{ textAlign: 'left', padding: '10px 12px', fontWeight: '700', color: '#374151', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Lesson</th>
+                                                    <th style={{ textAlign: 'left', padding: '10px 12px', fontWeight: '700', color: '#374151', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Level</th>
+                                                    <th style={{ textAlign: 'right', padding: '10px 12px', fontWeight: '700', color: '#374151', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {startedCourses.slice(0, 8).map((course, i) => (
+                                                    <tr key={i} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                                                        <td style={{ padding: '10px 12px', color: '#111827', fontWeight: '500', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                            {course.title}
+                                                        </td>
+                                                        <td style={{ padding: '10px 12px' }}>
+                                                            <span style={{
+                                                                display: 'inline-block', padding: '2px 10px', borderRadius: '999px', fontSize: '10px', fontWeight: '700',
+                                                                backgroundColor: course.difficulty === 'beginner' ? '#ecfdf5' : course.difficulty === 'intermediate' ? '#eff6ff' : '#fef3c7',
+                                                                color: course.difficulty === 'beginner' ? '#059669' : course.difficulty === 'intermediate' ? '#2563eb' : '#d97706',
+                                                            }}>{course.difficulty || 'beginner'}</span>
+                                                        </td>
+                                                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                                                            {course.progress >= 100 ? (
+                                                                <span style={{ color: '#059669', fontWeight: '700', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                    <CheckCircle style={{ width: '14px', height: '14px' }} /> Done
+                                                                </span>
+                                                            ) : (
+                                                                <span style={{ color: '#6b7280', fontWeight: '600', fontSize: '11px' }}>In Progress</span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+
+                                {/* ── Achievements ── */}
+                                {displayAchievements.length > 0 && (
+                                    <div className="print-break-avoid" style={{ marginBottom: '28px' }}>
+                                        <div style={{ fontSize: '13px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#374151', marginBottom: '14px' }}>Achievements Earned</div>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
+                                            {displayAchievements.map((ach, i) => (
+                                                <div key={i} style={{
+                                                    display: 'flex', alignItems: 'center', gap: '10px',
+                                                    padding: '12px 14px', borderRadius: '12px', border: '1px solid #e5e7eb', backgroundColor: '#fafafa'
+                                                }}>
+                                                    <div style={{
+                                                        width: '32px', height: '32px', borderRadius: '8px', flexShrink: 0,
+                                                        backgroundColor: theme.highlight + '20', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                                    }}>
+                                                        <Award style={{ width: '16px', height: '16px', color: theme.highlight }} />
+                                                    </div>
+                                                    <div>
+                                                        <div style={{ fontSize: '12px', fontWeight: '700', color: '#111827' }}>{ach.title}</div>
+                                                        <div style={{ fontSize: '10px', color: '#6b7280' }}>{ach.description}</div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* ── Focus Areas ── */}
+                                <div className="print-break-avoid" style={{ marginBottom: '28px' }}>
+                                    <div style={{ fontSize: '13px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#374151', marginBottom: '14px' }}>Focus Areas</div>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                                        {dashboardStats.favoriteTopics?.length > 0 ? dashboardStats.favoriteTopics.map((topic: string, i: number) => (
+                                            <span key={i} style={{
+                                                backgroundColor: '#f3f4f6', color: '#374151',
+                                                padding: '6px 14px', borderRadius: '8px', fontSize: '12px',
+                                                fontWeight: '600', border: '1px solid #e5e7eb'
+                                            }}>{topic}</span>
+                                        )) : <span style={{ fontSize: '12px', color: '#9ca3af' }}>No topics recorded yet.</span>}
+                                    </div>
+                                </div>
+
+                                {/* ── Recommendations ── */}
+                                {recommendations.length > 0 && (
+                                    <div className="print-break-avoid" style={{ marginBottom: '24px' }}>
+                                        <div style={{ fontSize: '13px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#374151', marginBottom: '14px' }}>Personalized Recommendations</div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                            {recommendations.map((rec: string, i: number) => (
+                                                <div key={i} style={{
+                                                    display: 'flex', alignItems: 'flex-start', gap: '10px',
+                                                    padding: '12px 14px', borderRadius: '10px', border: '1px solid #e5e7eb', backgroundColor: '#f9fafb'
+                                                }}>
+                                                    <div style={{
+                                                        width: '22px', height: '22px', borderRadius: '999px', flexShrink: 0,
+                                                        backgroundColor: theme.highlight, color: 'white',
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                        fontSize: '10px', fontWeight: '800', marginTop: '1px'
+                                                    }}>{i + 1}</div>
+                                                    <span style={{ fontSize: '12px', color: '#374151', lineHeight: '1.5' }}>{rec}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* ── Automated Insight ── */}
+                                <div className="print-break-avoid" style={{ padding: '20px', borderRadius: '14px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', marginBottom: '20px' }}>
+                                    <div style={{ fontSize: '12px', fontWeight: '700', color: '#0369a1', marginBottom: '8px' }}>Automated Insight</div>
+                                    <p style={{ fontSize: '12px', color: '#334155', lineHeight: '1.7', margin: 0 }}>
+                                        {displayName} demonstrates strong engagement during morning sessions (09:00 – 11:00).
+                                        Response to visual aids in current modules has been positive.
+                                        {dashboardStats.avgFocusTime > 0 && ` Average focus session duration is ${dashboardStats.avgFocusTime} minutes.`}
+                                        {' '}Suggest maintaining current pacing of 20-minute intervals to avoid burnout.
+                                    </p>
+                                </div>
+
+                                {/* ── Footer ── */}
+                                <div style={{
+                                    textAlign: 'center', fontSize: '9px', color: '#9ca3af',
+                                    paddingTop: '16px', borderTop: '1px solid #e5e7eb'
+                                }}>
+                                    NeuroPath Learning Systems Inc. &bull; Privacy Protected Report &bull; Generated {reportDate} &bull; ID: {reportId}
+                                </div>
                             </div>
                         </div>
                     </div>

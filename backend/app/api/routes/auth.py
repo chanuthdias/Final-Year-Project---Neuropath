@@ -119,6 +119,9 @@ async def delete_account(
     await db.peer_messages.delete_many({"email": email})
     await db.notifications.delete_many({"email": email})
     await db.quiz_results.delete_many({"email": email})
+    await db.learning_paths.delete_many({"email": email})
+    await db.progress.delete_many({"email": email})
+    await db.lesson_progress.delete_many({"email": email})
     await db.users.delete_one({"_id": user_id})
 
     return {"success": True, "message": "Account and all data deleted."}
@@ -136,3 +139,16 @@ async def logout(response: Response, token: str | None = Cookie(default=None)):
             pass
     response.delete_cookie("token", path="/")
     return {"success": True, "message": "Logged out."}
+
+
+@router.post("/reset-profile", response_model=SuccessResponse)
+async def reset_profile(
+    user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    email = user.get("email")
+    await db.users.update_one({"_id": user["_id"]}, {"$unset": {"pathVector": "", "neuroType": ""}})
+    await db.learning_paths.delete_many({"email": email})
+    await db.progress.delete_many({"email": email})
+    await db.user_stats.update_many({"email": email}, {"$set": {"activeModules": 0}})
+    return {"success": True, "message": "Profile reset. Please retake the quiz."}

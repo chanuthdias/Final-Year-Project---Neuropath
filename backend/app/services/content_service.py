@@ -5,24 +5,31 @@ All free APIs — no API keys needed for Wikipedia, arXiv, MIT OCW.
 """
 import html
 import re
+from urllib.parse import quote
+
 import httpx
 from app.core.config import get_settings
 
 settings = get_settings()
 
+DEFAULT_HEADERS = {
+    "User-Agent": "NeuroPath/1.0 (educational app; contact: support@example.com)",
+    "Accept": "application/json, application/xml, text/xml;q=0.9, */*;q=0.8",
+}
+
 
 async def search_wikipedia(query: str, limit: int = 5) -> list[dict]:
     """Search Wikipedia for topic summaries. FREE — no API key."""
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, headers=DEFAULT_HEADERS, follow_redirects=True) as client:
             # Search for pages
-            resp = await client.get("https://en.wikipedia.org/api/rest_v1/page/related/" + query.replace(" ", "_"))
+            resp = await client.get("https://en.wikipedia.org/api/rest_v1/page/related/" + quote(query.replace(" ", "_")))
             if resp.status_code != 200:
                 # Fallback to search API
                 resp = await client.get("https://en.wikipedia.org/w/api.php", params={
                     "action": "query", "list": "search", "srsearch": query,
-                    "srlimit": limit, "format": "json",
-                })
+                    "srlimit": limit, "format": "json", "origin": "*",
+                }, headers={**DEFAULT_HEADERS, "Accept": "application/json"})
                 resp.raise_for_status()
                 data = resp.json()
                 results = []
@@ -62,7 +69,7 @@ async def search_wikipedia(query: str, limit: int = 5) -> list[dict]:
 async def search_openstax(query: str, limit: int = 5) -> list[dict]:
     """Search OpenStax free textbooks. FREE — no API key."""
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, headers=DEFAULT_HEADERS, follow_redirects=True) as client:
             resp = await client.get("https://openstax.org/apps/cms/api/v2/pages/", params={
                 "type": "books.Book", "fields": "title,description,cover_url",
                 "search": query, "limit": limit,
@@ -89,7 +96,7 @@ async def search_openstax(query: str, limit: int = 5) -> list[dict]:
 async def search_mit_ocw(query: str, limit: int = 5) -> list[dict]:
     """Search MIT OpenCourseWare. FREE — no API key."""
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, headers=DEFAULT_HEADERS, follow_redirects=True) as client:
             resp = await client.get("https://ocw.mit.edu/search/", params={
                 "q": query, "type": "course",
             }, headers={"Accept": "application/json"}, follow_redirects=True)
@@ -122,8 +129,8 @@ async def search_mit_ocw(query: str, limit: int = 5) -> list[dict]:
 async def search_arxiv(query: str, limit: int = 5) -> list[dict]:
     """Search arXiv for research papers. FREE — no API key."""
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get("http://export.arxiv.org/api/query", params={
+        async with httpx.AsyncClient(timeout=10.0, headers=DEFAULT_HEADERS, follow_redirects=True) as client:
+            resp = await client.get("https://export.arxiv.org/api/query", params={
                 "search_query": f"all:{query}",
                 "start": 0, "max_results": limit,
                 "sortBy": "relevance", "sortOrder": "descending",
@@ -159,7 +166,7 @@ async def search_arxiv(query: str, limit: int = 5) -> list[dict]:
 async def search_oer_commons(query: str, limit: int = 5) -> list[dict]:
     """Search OER Commons for open educational resources. FREE."""
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, headers=DEFAULT_HEADERS, follow_redirects=True) as client:
             resp = await client.get("https://www.oercommons.org/api/search", params={
                 "q": query, "limit": limit, "format": "json",
             }, follow_redirects=True)

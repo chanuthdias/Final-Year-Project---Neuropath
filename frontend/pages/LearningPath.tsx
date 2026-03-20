@@ -185,7 +185,7 @@ export const LearningPath: React.FC = () => {
 
                     <div className="flex justify-between items-center">
                       <button
-                        onClick={() => toggleBookmark(course.id)}
+                        onClick={() => toggleBookmark(course.id, course)}
                         className={`flex items-center gap-1 text-sm font-medium transition-colors ${isBookmarked ? 'text-blue-600' : 'text-gray-400 hover:text-blue-600'}`}
                       >
                         <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-blue-600' : ''}`} />

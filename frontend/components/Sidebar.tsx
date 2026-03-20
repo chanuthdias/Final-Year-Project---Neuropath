@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import { useStore } from '../store';
 
-export const Sidebar: React.FC = () => {
-  const { currentScreen, setScreen, openLogoutModal, theme, user } = useStore();
+export const Sidebar: React.FC<{ mobile?: boolean }> = ({ mobile = false }) => {
+  const { currentScreen, setScreen, openLogoutModal, theme, user, closeSidebar } = useStore();
 
   const isStudent = user?.role === 'student' || !user?.role; // Default to student if undefined
 
@@ -34,7 +34,7 @@ export const Sidebar: React.FC = () => {
           backgroundColor: active ? theme.highlight + '20' : 'transparent',
           color: active ? theme.highlight : baseColor
         }}
-        onClick={() => onClick ? onClick() : setScreen(screen)}
+        onClick={() => { onClick ? onClick() : setScreen(screen); if (mobile) closeSidebar(); }}
         onMouseEnter={(e) => {
           if (!active) {
             e.currentTarget.style.backgroundColor = hoverBgColor;
@@ -56,7 +56,7 @@ export const Sidebar: React.FC = () => {
 
   return (
     <div
-      className="w-64 flex flex-col p-6 border-r hidden lg:flex sticky top-0 h-screen shrink-0 z-10 transition-colors duration-500 no-print"
+      className={`${mobile ? 'w-72 max-w-[90vw] h-full' : 'w-64 hidden lg:flex sticky top-0 h-screen'} flex flex-col p-6 border-r shrink-0 z-10 transition-colors duration-500 no-print`}
       style={{
         backgroundColor: theme.sidebarBg,
         borderColor: theme.progressTrack
